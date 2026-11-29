@@ -1051,3 +1051,37 @@ td {
     border-top: 1px solid var(--line);
     padding-top: var(--space-3);
 }
+
+/* ---- Alerts from watches ---- */
+.toasts {
+    position: fixed;
+    right: var(--space-4);
+    bottom: var(--space-4);
+    z-index: 60;
+    display: grid;
+    gap: var(--space-2);
+    width: min(380px, calc(100vw - 2rem));
+}
+.toast {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    background: var(--ink);
+    color: #fff;
+    border-radius: 10px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.25);
+    animation: slide-in 0.22s ease;
+}
+.toast span {
+    flex: 1;
+    font-size: var(--text-sm);
+}
+.toast .btn {
+    background: transparent;
+    border-color: rgba(255, 255, 255, 0.5);
+    color: #fff;
+}
+.toast .btn.quiet {
+    border-color: transparent;
+}

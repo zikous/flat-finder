@@ -8,6 +8,7 @@ from models import Criteria, Issue, Listing
 from providers.llm import LLM
 from services.extraction import understand_brief
 from services.runner import RunInProgress, SearchRunner
+from services.watcher import Watcher
 from store import Store
 
 VERDICT_ORDER = {"match": 0, "maybe": 1, "reject": 2}
@@ -18,10 +19,11 @@ class NotFound(Exception):
 
 
 class SearchService:
-    def __init__(self, store: Store, runner: SearchRunner, llm: LLM):
+    def __init__(self, store: Store, runner: SearchRunner, llm: LLM, watcher: Watcher):
         self.llm = llm
         self.store = store
         self.runner = runner
+        self.watcher = watcher
 
     def _search(self, search_id: int) -> dict:
         search = self.store.get_search(search_id)
@@ -77,6 +79,7 @@ class SearchService:
     def delete_search(self, search_id: int) -> None:
         self._search(search_id)
         self.runner.cancel(search_id)
+        self.watcher.unschedule(search_id)
         self.store.delete_search(search_id)
 
     async def read_brief(self, search_id: int, brief: str, followup: str | None = None) -> dict:
@@ -250,7 +253,7 @@ class SearchService:
     def start_watch(
         self, search_id: int, interval_minutes: int = 60, active_start: str | None = None, active_end: str | None = None
     ) -> dict:
-        """Re-run the search on a schedule and send desktop notifications for new matches and price drops.
+        """Re-run the search on a schedule and flag new matches and price drops in the web app.
         The first scheduled run is a silent baseline. active_start/active_end are optional HH:MM local times."""
         search = self._search(search_id)
         if search["criteria"] is None:
@@ -261,12 +264,14 @@ class SearchService:
         self.store.put_watch(
             search_id, interval_minutes, active_start, active_end, first_run.isoformat(timespec="seconds")
         )
+        self.watcher.schedule(search_id, interval_minutes)
         return self.store.get_watch(search_id)
 
     def stop_watch(self, search_id: int) -> None:
         """Stop watching a search."""
         self._search(search_id)
         self.store.delete_watch(search_id)
+        self.watcher.unschedule(search_id)
 
 
 def find_issues(criteria: Criteria, assistant_issues: list[Issue]) -> list[Issue]:

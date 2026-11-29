@@ -32,7 +32,7 @@ store = Store(DATA_DIR / "flat_finder.db")
 llm = LLM(store)
 runner = SearchRunner(store, llm)
 watcher = Watcher(store, runner)
-service = SearchService(store, runner, llm)
+service = SearchService(store, runner, llm, watcher)
 agent_tools = AgentTools(service)
 
 

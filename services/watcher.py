@@ -1,105 +1,69 @@
-"""Scheduled watches and desktop notifications."""
+"""Alerts: re-run a search on a schedule, and note new matches and price drops for the web app to show."""
 
 from __future__ import annotations
 
-import asyncio
-import platform
-import shutil
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
+
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from apscheduler.triggers.interval import IntervalTrigger
 
 from services.runner import RunInProgress, RunOutcome, SearchRunner
 from store import Store
-
-TICK_SECONDS = 30
 
 
 def in_active_hours(start: str | None, end: str | None, moment: datetime | None = None) -> bool:
     """True if `moment` (local time) falls inside the HH:MM window. No window means always."""
     if not start or not end:
         return True
-    moment = moment or datetime.now()
-    current = moment.strftime("%H:%M")
+    current = (moment or datetime.now()).strftime("%H:%M")
     if start <= end:
         return start <= current < end
     return current >= start or current < end  # a window that crosses midnight, like 22:00-06:00
-
-
-async def send_desktop_notification(title: str, message: str) -> bool:
-    """Show a native desktop notification using whatever the operating system offers."""
-    system = platform.system()
-    if system == "Darwin":
-        script = f"display notification {_applescript(message)} with title {_applescript(title)}"
-        command = ["osascript", "-e", script]
-    elif system == "Linux" and shutil.which("notify-send"):
-        command = ["notify-send", title, message]
-    elif system == "Windows":
-        command = [
-            "powershell",
-            "-NoProfile",
-            "-Command",
-            f"[reflection.assembly]::loadwithpartialname('System.Windows.Forms') | Out-Null;"
-            f"$n = New-Object System.Windows.Forms.NotifyIcon; $n.Icon = [System.Drawing.SystemIcons]::Information;"
-            f"$n.Visible = $true; $n.ShowBalloonTip(5000, '{title}', '{message}', 'Info')",
-        ]
-    else:
-        return False
-    try:
-        process = await asyncio.create_subprocess_exec(
-            *command,
-            stdout=asyncio.subprocess.DEVNULL,
-            stderr=asyncio.subprocess.DEVNULL,
-        )
-        return await process.wait() == 0
-    except FileNotFoundError:
-        return False
-
-
-def _applescript(text: str) -> str:
-    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
 class Watcher:
     def __init__(self, store: Store, runner: SearchRunner):
         self.store = store
         self.runner = runner
-        self._loop_task: asyncio.Task | None = None
+        self.scheduler = AsyncIOScheduler()
         runner.on_finished = self.after_run
 
     def start(self) -> None:
-        """Called once at startup. Watches live in the database, so they come back after a restart."""
-        self._loop_task = asyncio.create_task(self._loop())
+        """Watches live in the database, so they come back after a restart."""
+        for watch in self.store.list_watches():
+            self.schedule(watch["search_id"], watch["interval_minutes"])
+        self.scheduler.start()
 
     async def stop(self) -> None:
-        if self._loop_task:
-            self._loop_task.cancel()
-            await asyncio.gather(self._loop_task, return_exceptions=True)
+        self.scheduler.shutdown(wait=False)
 
-    async def _loop(self) -> None:
-        while True:
-            await self._start_due_runs()
-            await asyncio.sleep(TICK_SECONDS)
+    def schedule(self, search_id: int, interval_minutes: int) -> None:
+        self.scheduler.add_job(
+            self._run,
+            IntervalTrigger(minutes=interval_minutes),
+            args=[search_id],
+            id=f"watch-{search_id}",
+            replace_existing=True,
+        )
 
-    async def _start_due_runs(self) -> None:
-        now = datetime.now(timezone.utc)
-        for watch in self.store.list_watches():
-            if not watch["enabled"] or not watch["next_run"]:
-                continue
-            if datetime.fromisoformat(watch["next_run"]) > now:
-                continue
-            if not in_active_hours(watch["active_start"], watch["active_end"]):
-                continue
-            try:
-                self.runner.start(watch["search_id"], trigger="watch")
-            except (RunInProgress, ValueError):
-                pass  # the search has no valid criteria yet
-            self._schedule_next(watch)
+    def unschedule(self, search_id: int) -> None:
+        if self.scheduler.get_job(f"watch-{search_id}"):
+            self.scheduler.remove_job(f"watch-{search_id}")
 
-    def _schedule_next(self, watch: dict) -> None:
-        next_run = datetime.now(timezone.utc) + timedelta(minutes=watch["interval_minutes"])
+    async def _run(self, search_id: int) -> None:
+        watch = self.store.get_watch(search_id)
+        if not watch or not in_active_hours(watch["active_start"], watch["active_end"]):
+            return
+        try:
+            self.runner.start(search_id, trigger="watch")
+        except (RunInProgress, ValueError):
+            pass  # already running, or the search has no valid criteria yet
+
+        job = self.scheduler.get_job(f"watch-{search_id}")
         self.store.update_watch(
-            watch["search_id"],
+            search_id,
             last_run=datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            next_run=next_run.isoformat(timespec="seconds"),
+            next_run=job.next_run_time.astimezone(timezone.utc).isoformat(timespec="seconds") if job else None,
         )
 
     async def after_run(self, outcome: RunOutcome) -> None:
@@ -112,27 +76,23 @@ class Watcher:
             self.store.update_watch(outcome.search_id, baseline_done=1)
             return
 
-        search = self.store.get_search(outcome.search_id)
-        messages = []
-
         for key in outcome.new_keys:
             listing = self._notifiable_match(outcome.search_id, key)
             if listing:
-                messages.append((key, "new_match", f"New match: £{listing['price_pcm']:,} {listing['address']}"))
+                self._note(
+                    outcome.search_id, key, "new_match", f"New match: £{listing['price_pcm']:,} {listing['address']}"
+                )
 
         for key, old, new in outcome.price_drops:
             listing = self._notifiable_match(outcome.search_id, key)
             if listing:
-                messages.append((key, "price_drop", f"Price drop: £{old:,} → £{new:,} {listing['address']}"))
+                self._note(
+                    outcome.search_id, key, "price_drop", f"Price drop: £{old:,} → £{new:,} {listing['address']}"
+                )
 
-        for key, kind, text in messages:
-            self.store.add_notification(outcome.search_id, key, kind, text)
-            self.store.set_notified(outcome.search_id, key, kind)
-
-        if messages:
-            title = f"Flat Finder: {search['name']}"
-            body = messages[0][2] if len(messages) == 1 else f"{len(messages)} updates, e.g. {messages[0][2]}"
-            await send_desktop_notification(title, body)
+    def _note(self, search_id: int, key: str, kind: str, message: str) -> None:
+        self.store.add_notification(search_id, key, kind, message)
+        self.store.set_notified(search_id, key, kind)
 
     def _notifiable_match(self, search_id: int, key: str) -> dict | None:
         sighting = self.store.get_sighting(search_id, key)

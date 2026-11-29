@@ -9,7 +9,7 @@ from services.searches import SearchService
 INSTRUCTIONS = """Flat Finder searches London rental portals for a renter and ranks the results.
 Typical flow: create_search with structured criteria, start_search, poll get_run until it finishes,
 then get_results and explain_listing to describe the best matches using the stored evidence.
-Use start_watch to be alerted (desktop notification) about new matches and price drops."""
+Use start_watch to be alerted (shown in the web app) about new matches and price drops."""
 
 
 class AgentTools:

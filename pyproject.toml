@@ -13,6 +13,7 @@ dependencies = [
   "yoyo-migrations>=9.0.0",
   "blinker>=1.9",
   "sse-starlette>=3.0",
+  "apscheduler>=3.10,<4",
 ]
 
 [tool.uv]

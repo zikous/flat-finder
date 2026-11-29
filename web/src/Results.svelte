@@ -255,10 +255,10 @@
                 </Popover.Trigger>
                 <Popover.Portal>
                     <Popover.Content class="popover" sideOffset={8} align="end">
-                        <p><strong>Get a desktop notification</strong></p>
+                        <p><strong>Get alerts for this search</strong></p>
                         <p class="small muted">
-                            Flat Finder re-runs this search in the background and tells you about new matches and price
-                            drops.
+                            Flat Finder re-runs this search in the background. New matches and price drops show up here
+                            as an alert.
                         </p>
                         <div>
                             <label for="interval">Check every</label>

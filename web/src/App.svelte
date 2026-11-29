@@ -18,8 +18,37 @@
 
     let current = $derived(searches.find((search) => search.id === currentId) ?? null);
 
+    // New alerts (from watches) pop up as a small banner; one that was shown is not shown again.
+    let alerts = $state<{ id: number; message: string; searchId: number }[]>([]);
+    const SEEN_KEY = "flat-finder:last-alert";
+
+    function showNewAlerts() {
+        const all = searches.flatMap((search) => search.notifications.map((n) => ({ ...n, searchId: search.id })));
+        const newest = Math.max(0, ...all.map((n) => n.id));
+        const seen = localStorage.getItem(SEEN_KEY);
+        if (seen === null) {
+            localStorage.setItem(SEEN_KEY, String(newest)); // the first visit starts from now
+            return;
+        }
+        const fresh = all.filter((n) => n.id > Number(seen)).sort((a, b) => a.id - b.id);
+        if (!fresh.length) return;
+        alerts = [...alerts, ...fresh.map((n) => ({ id: n.id, message: n.message, searchId: n.searchId }))].slice(-4);
+        localStorage.setItem(SEEN_KEY, String(newest));
+    }
+
+    function viewAlert(alert: { id: number; searchId: number }) {
+        const search = searches.find((item) => item.id === alert.searchId);
+        if (search) openSearch(search);
+        dismissAlert(alert.id);
+    }
+
+    function dismissAlert(id: number) {
+        alerts = alerts.filter((alert) => alert.id !== id);
+    }
+
     async function refresh() {
         searches = await api.listSearches();
+        showNewAlerts();
     }
 
     function goHome() {
@@ -80,14 +109,16 @@
         view = "brief";
     }
 
-    onMount(async () => {
-        try {
-            await refresh();
-        } catch (caught) {
-            error = caught instanceof ApiError ? caught.message : "Could not reach the Flat Finder server.";
-        } finally {
-            loading = false;
-        }
+    onMount(() => {
+        refresh()
+            .catch((caught) => {
+                error = caught instanceof ApiError ? caught.message : "Could not reach the Flat Finder server.";
+            })
+            .finally(() => (loading = false));
+
+        // Watches run in the background, so look for their alerts now and then.
+        const timer = setInterval(() => refresh().catch(() => {}), 20000);
+        return () => clearInterval(timer);
     });
 </script>
 
@@ -141,4 +172,18 @@
         onRewrite={rewriteEdited}
         onDelete={deleteEdited}
     />
+{/if}
+
+{#if alerts.length}
+    <div class="toasts" role="status" aria-live="polite">
+        {#each alerts as alert (alert.id)}
+            <div class="toast">
+                <span>{alert.message}</span>
+                <button class="btn small" onclick={() => viewAlert(alert)}>View</button>
+                <button class="btn quiet small" aria-label="Dismiss alert" onclick={() => dismissAlert(alert.id)}>
+                    ✕
+                </button>
+            </div>
+        {/each}
+    </div>
 {/if}

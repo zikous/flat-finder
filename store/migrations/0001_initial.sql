@@ -1,5 +1,7 @@
--- Initial schema for Flat Finder.
-CREATE TABLE IF NOT EXISTS searches(
+-- The Flat Finder database.
+
+-- A saved search. `draft` is whatever the renter last typed; `criteria` is the last valid version of it.
+CREATE TABLE searches(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL,
   brief TEXT NOT NULL DEFAULT '',
@@ -10,7 +12,9 @@ CREATE TABLE IF NOT EXISTS searches(
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS listings(
+
+-- A listing from a portal, shared by every search that sees it.
+CREATE TABLE listings(
   key TEXT PRIMARY KEY,
   portal TEXT NOT NULL,
   source_id TEXT NOT NULL,
@@ -19,13 +23,16 @@ CREATE TABLE IF NOT EXISTS listings(
   first_seen TEXT NOT NULL,
   last_seen TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS price_history(
+
+CREATE TABLE price_history(
   listing_key TEXT NOT NULL,
   price INTEGER NOT NULL,
   seen_at TEXT NOT NULL
 );
-CREATE INDEX IF NOT EXISTS ix_price ON price_history(listing_key, seen_at);
-CREATE TABLE IF NOT EXISTS sightings(
+CREATE INDEX ix_price_history ON price_history(listing_key, seen_at);
+
+-- A listing as seen by one search, with how it was judged there.
+CREATE TABLE sightings(
   search_id INTEGER NOT NULL REFERENCES searches(id) ON DELETE CASCADE,
   listing_key TEXT NOT NULL,
   first_seen TEXT NOT NULL,
@@ -38,7 +45,9 @@ CREATE TABLE IF NOT EXISTS sightings(
   notified TEXT,
   PRIMARY KEY(search_id, listing_key)
 );
-CREATE TABLE IF NOT EXISTS feedback(
+
+-- The renter's choices: saved or dismissed, and a note.
+CREATE TABLE feedback(
   search_id INTEGER NOT NULL REFERENCES searches(id) ON DELETE CASCADE,
   listing_key TEXT NOT NULL,
   state TEXT NOT NULL DEFAULT 'none',
@@ -46,7 +55,8 @@ CREATE TABLE IF NOT EXISTS feedback(
   updated_at TEXT NOT NULL,
   PRIMARY KEY(search_id, listing_key)
 );
-CREATE TABLE IF NOT EXISTS runs(
+
+CREATE TABLE runs(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   search_id INTEGER NOT NULL REFERENCES searches(id) ON DELETE CASCADE,
   status TEXT NOT NULL,
@@ -56,27 +66,46 @@ CREATE TABLE IF NOT EXISTS runs(
   progress TEXT NOT NULL DEFAULT '{}',
   error TEXT
 );
-CREATE TABLE IF NOT EXISTS watches(
+
+-- A search that is re-run on a schedule.
+CREATE TABLE watches(
   search_id INTEGER PRIMARY KEY REFERENCES searches(id) ON DELETE CASCADE,
   interval_minutes INTEGER NOT NULL,
   active_start TEXT,
   active_end TEXT,
-  enabled INTEGER NOT NULL DEFAULT 1,
   baseline_done INTEGER NOT NULL DEFAULT 0,
   last_run TEXT,
   next_run TEXT
 );
-CREATE TABLE IF NOT EXISTS geocache(
-  query TEXT PRIMARY KEY, lat REAL, lon REAL, status TEXT NOT NULL, ts TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS llm_cache(
-  key TEXT PRIMARY KEY, value TEXT NOT NULL, ts TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS notifications(
+
+-- What a watch found that the web app shows as an alert.
+CREATE TABLE notifications(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  search_id INTEGER NOT NULL,
+  search_id INTEGER NOT NULL REFERENCES searches(id) ON DELETE CASCADE,
   listing_key TEXT,
   kind TEXT NOT NULL,
   message TEXT NOT NULL,
   created_at TEXT NOT NULL
+);
+
+-- Things remembered between runs: map lookups (`precision` is "exact" for a full postcode, else "area"),
+-- the assistant's answers, and small settings such as which assistant is selected.
+CREATE TABLE geocache(
+  query TEXT PRIMARY KEY,
+  lat REAL,
+  lon REAL,
+  status TEXT NOT NULL,
+  precision TEXT NOT NULL DEFAULT 'area',
+  ts TEXT NOT NULL
+);
+
+CREATE TABLE llm_cache(
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  ts TEXT NOT NULL
+);
+
+CREATE TABLE settings(
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
 );

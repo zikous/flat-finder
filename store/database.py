@@ -279,10 +279,10 @@ class Store:
 
     def put_watch(self, sid: int, interval: int, start: str | None, end: str | None, next_run: str) -> None:
         self.run(
-            "INSERT INTO watches(search_id,interval_minutes,active_start,active_end,enabled,next_run) "
-            "VALUES(?,?,?,?,1,?) "
+            "INSERT INTO watches(search_id,interval_minutes,active_start,active_end,next_run) "
+            "VALUES(?,?,?,?,?) "
             "ON CONFLICT(search_id) DO UPDATE SET interval_minutes=excluded.interval_minutes, "
-            "active_start=excluded.active_start, active_end=excluded.active_end, enabled=1, "
+            "active_start=excluded.active_start, active_end=excluded.active_end, "
             "next_run=excluded.next_run",
             (sid, interval, start, end, next_run),
         )
