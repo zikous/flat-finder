@@ -2,7 +2,6 @@
 __pycache__/
 *.pyc
 node_modules/
-flat_finder/static/
 web/dist/
 data/
 .DS_Store

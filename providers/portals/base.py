@@ -1,14 +1,18 @@
 """What every portal source has in common."""
+
 from __future__ import annotations
 
+import json
+import os
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Awaitable, Callable
 
-from ..models import AreaHints, Criteria, Listing
-from .http import PoliteClient
+from models import AreaHints, Criteria, Listing
+from providers.fetch import PoliteClient, SourceBroken
 
+MAX_PAGES = int(os.environ.get("FLAT_FINDER_MAX_PAGES", "4"))  # pages fetched per portal per run
 WEEKS_PER_MONTH = 52 / 12
 KM_PER_MILE = 1.609344
 
@@ -34,13 +38,24 @@ class Source:
     def applies_to(self, criteria: Criteria) -> bool:
         return True
 
-    async def scan(self, criteria: Criteria, http: PoliteClient, on_page: PageCallback,
-                   area: AreaHints | None = None) -> ScanResult:
+    async def scan(
+        self, criteria: Criteria, http: PoliteClient, on_page: PageCallback, area: AreaHints | None = None
+    ) -> ScanResult:
         raise NotImplementedError
 
     async def enrich(self, listing: Listing, http: PoliteClient) -> Listing:
         """Optionally fetch the listing's own page for a fuller description. Default: nothing to add."""
         return listing
+
+
+def next_page_props(html: str, portal: str) -> dict:
+    match = re.search(r'<script id="__NEXT_DATA__" type="application/json"[^>]*>(.*?)</script>', html, re.S)
+    try:
+        if match:
+            return json.loads(match.group(1))["props"]["pageProps"]
+    except (ValueError, KeyError, TypeError) as error:
+        raise SourceBroken(f"{portal} returned unreadable page data") from error
+    raise SourceBroken(f"{portal} page had no embedded data (layout may have changed)")
 
 
 def slugify(place: str) -> str:

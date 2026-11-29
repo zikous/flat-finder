@@ -5,6 +5,7 @@ challenge appears the client raises SourceBlocked and the run carries on with th
 If Zoopla does answer (for example from some home connections), the cards are read from the page HTML.
 The card layout follows the structure described in Scrapfly's public Zoopla guide.
 """
+
 from __future__ import annotations
 
 import json
@@ -12,10 +13,10 @@ import re
 
 from bs4 import BeautifulSoup
 
-from .. import config
-from ..models import AreaHints, Criteria, Listing
-from .base import PageCallback, ScanResult, Source, area_slugs, guess_furnishing, monthly_price
-from .http import PoliteClient, SourceBroken
+from models import AreaHints, Criteria, Listing
+from providers.fetch import PoliteClient, SourceBroken
+
+from .base import MAX_PAGES, PageCallback, ScanResult, Source, area_slugs, guess_furnishing, monthly_price
 
 BASE = "https://www.zoopla.co.uk"
 PAGE_SIZE = 25
@@ -25,8 +26,12 @@ class Zoopla(Source):
     name = "zoopla"
 
     def _search_url(self, criteria: Criteria, slug: str, page: int) -> str:
-        params = [f"price_max={criteria.max_rent}", "price_frequency=per_month",
-                  "results_sort=newest_listings", f"page_size={PAGE_SIZE}"]
+        params = [
+            f"price_max={criteria.max_rent}",
+            "price_frequency=per_month",
+            "results_sort=newest_listings",
+            f"page_size={PAGE_SIZE}",
+        ]
         if criteria.min_rent:
             params.append(f"price_min={criteria.min_rent}")
         if criteria.min_bedrooms is not None:
@@ -39,14 +44,15 @@ class Zoopla(Source):
             params.append(f"pn={page}")
         return f"{BASE}/to-rent/property/{slug}/?" + "&".join(params)
 
-    async def scan(self, criteria: Criteria, http: PoliteClient, on_page: PageCallback,
-                   area: AreaHints | None = None) -> ScanResult:
+    async def scan(
+        self, criteria: Criteria, http: PoliteClient, on_page: PageCallback, area: AreaHints | None = None
+    ) -> ScanResult:
         slug = (area_slugs(criteria, area) or ["london"])[0]
         listings: dict[str, Listing] = {}
         complete = False
-        note = f"stopped after {config.MAX_PAGES} pages"
+        note = f"stopped after {MAX_PAGES} pages"
 
-        for page in range(1, config.MAX_PAGES + 1):
+        for page in range(1, MAX_PAGES + 1):
             response = await http.get(self._search_url(criteria, slug, page))
             soup = BeautifulSoup(response.text, "html.parser")
             cards = soup.select("div[data-testid='regular-listings'] > div")

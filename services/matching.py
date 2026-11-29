@@ -1,8 +1,5 @@
-"""Filtering and scoring.
+"""Filtering and scoring."""
 
-The order is: hard filters first (cheap, no model needed), then a score from 0 to 100 made of
-four parts: price, preference fit, freshness and proximity.
-"""
 from __future__ import annotations
 
 import hashlib
@@ -10,7 +7,7 @@ import json
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 
-from .models import Criteria, Evidence, Listing, Qualitative, Verdict
+from models import Criteria, Evidence, Listing, Qualitative, Verdict
 
 WEIGHTS = {"price": 35, "preferences": 30, "freshness": 15, "proximity": 20}
 DEFAULT_DISTANCE_SCALE_KM = 5.0  # how far "far" is when the renter gave no distance limit
@@ -25,10 +22,6 @@ class Position:
     distance_km: float | None = None
     approximate: bool = False  # True when we only know the area, not the exact address
 
-
-# ---------------------------------------------------------------------------
-# Hard filters
-# ---------------------------------------------------------------------------
 
 def hard_rejections(listing: Listing, criteria: Criteria) -> list[str]:
     """Reasons this listing can never match. Empty list means it passes."""
@@ -109,10 +102,6 @@ def distance_rejection(position: Position, criteria: Criteria) -> str | None:
     return None
 
 
-# ---------------------------------------------------------------------------
-# Scoring
-# ---------------------------------------------------------------------------
-
 def price_score(price: int, max_rent: int | None) -> float:
     """100 when comfortably under budget, falling to 40 right at the budget."""
     if not max_rent:
@@ -169,10 +158,6 @@ def combine(parts: dict[str, float | None]) -> float:
     return sum(parts[name] * weight for name, weight in used.items()) / total_weight
 
 
-# ---------------------------------------------------------------------------
-# Verdict
-# ---------------------------------------------------------------------------
-
 def evaluate(
     listing: Listing,
     criteria: Criteria,
@@ -210,19 +195,15 @@ def evaluate(
         caveats.append("Distance is approximate (based on the area, not the exact address)")
     if criteria.preferences and qualitative is None:
         caveats.append("Preferences not checked: the AI assistant was unavailable")
-    if qualitative:
-        unknown_must_haves = [
-            item.preference for item in qualitative.evidence
-            if item.status == "unknown" and item.preference.lower() in {m.lower() for m in criteria.must_haves}
-        ]
-        caveats += [f"Could not confirm: {item}" for item in unknown_must_haves]
-        unconfirmed_must_haves = unknown_must_haves
-    else:
-        unconfirmed_must_haves = []
+    evidence = qualitative.evidence if qualitative else []
+    must_haves = {item.lower() for item in criteria.must_haves}
+    unconfirmed = [
+        item.preference for item in evidence if item.status == "unknown" and item.preference.lower() in must_haves
+    ]
+    caveats.extend(f"Could not confirm: {item}" for item in unconfirmed)
 
     strict_unverified = bool(
-        criteria.strict_distance and criteria.max_distance_km
-        and (position.approximate or position.distance_km is None)
+        criteria.strict_distance and criteria.max_distance_km and (position.approximate or position.distance_km is None)
     )
 
     if rejections:
@@ -231,7 +212,7 @@ def evaluate(
     elif score < MAYBE_THRESHOLD:
         verdict = "reject"
         reasons = [f"Scored {score:.0f}/100, below {MAYBE_THRESHOLD}"]
-    elif score >= threshold and not unconfirmed_must_haves and not strict_unverified:
+    elif score >= threshold and not unconfirmed and not strict_unverified:
         verdict = "match"
     else:
         verdict = "maybe"
@@ -239,15 +220,14 @@ def evaluate(
             reasons.append("Exact location unknown, and you asked for strict distance checking")
         reasons += caveats
 
-    evidence = qualitative.evidence if qualitative else []
     risks = qualitative.risks if qualitative else []
-    headline = _headline(listing, verdict, rejections or reasons, evidence, position)
+    headline = _headline(verdict, reasons, evidence, position)
 
     return Verdict(
         verdict=verdict,
         score=score,
         breakdown={name: round(value, 1) for name, value in breakdown.items() if value is not None},
-        reasons=reasons or _fit_reasons(listing, evidence, position),
+        reasons=reasons or _fit_reasons(evidence, position),
         headline=headline,
         risks=risks,
         evidence=evidence,
@@ -256,15 +236,18 @@ def evaluate(
     )
 
 
-def _fit_reasons(listing: Listing, evidence: list[Evidence], position: Position) -> list[str]:
-    reasons = [f"{item.preference}: {item.quote}" if item.quote else item.preference
-               for item in evidence if item.status == "met"]
+def _fit_reasons(evidence: list[Evidence], position: Position) -> list[str]:
+    reasons = [
+        f"{item.preference}: {item.quote}" if item.quote else item.preference
+        for item in evidence
+        if item.status == "met"
+    ]
     if position.distance_km is not None:
         reasons.append(f"{position.distance_km:.1f} km from your location")
     return reasons or ["Fits your budget and requirements"]
 
 
-def _headline(listing: Listing, verdict: str, reasons: list[str], evidence: list[Evidence], position: Position) -> str:
+def _headline(verdict: str, reasons: list[str], evidence: list[Evidence], position: Position) -> str:
     """One specific sentence for the listing card."""
     if verdict == "reject":
         return reasons[0] if reasons else "Does not fit"
@@ -281,7 +264,15 @@ def _headline(listing: Listing, verdict: str, reasons: list[str], evidence: list
 def evaluation_key(listing: Listing, criteria_version: int, threshold: int) -> str:
     """Changes when the listing text, price or the search criteria change: the cue to re-evaluate."""
     relevant = [
-        listing.price_pcm, listing.bedrooms, listing.furnishing, listing.available, listing.description,
-        listing.features, listing.lat, listing.lon, criteria_version, threshold,
+        listing.price_pcm,
+        listing.bedrooms,
+        listing.furnishing,
+        listing.available,
+        listing.description,
+        listing.features,
+        listing.lat,
+        listing.lon,
+        criteria_version,
+        threshold,
     ]
     return hashlib.sha256(json.dumps(relevant, default=str).encode()).hexdigest()[:16]

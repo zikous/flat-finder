@@ -1,6 +1,8 @@
 """SQLite persistence. All SQL lives here."""
+
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 import threading
@@ -10,6 +12,8 @@ from pathlib import Path
 from typing import Any, Generator
 
 from yoyo import get_backend, read_migrations
+
+from models import Listing
 
 MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 
@@ -21,8 +25,7 @@ def now() -> str:
 class Store:
     def __init__(self, path: str | Path):
         self.path = str(path)
-        if self.path != ":memory:":
-            Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+        Path(self.path).parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None)
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode=WAL")
@@ -61,7 +64,6 @@ class Store:
         with self.lock:
             return self.db.execute(sql, args).lastrowid or 0
 
-    # ---- searches -------------------------------------------------------
     def create_search(self, name: str, brief: str, draft: dict) -> int:
         t = now()
         return self.run(
@@ -106,45 +108,41 @@ class Store:
     def delete_search(self, sid: int) -> None:
         self.run("DELETE FROM searches WHERE id=?", (sid,))
 
-    # ---- listings -------------------------------------------------------
-    def upsert_listing(self, key: str, portal: str, source_id: str, data: dict, content_hash: str) -> tuple[bool, int | None]:
-        """Returns (is_new, previous_price)."""
+    def upsert_listing(self, listing: Listing) -> int | None:
+        """Save the current listing and return its previous rent."""
         t = now()
+        key = listing.key
+        data = listing.model_dump_json()
+        content_hash = hashlib.sha256(data.encode()).hexdigest()[:16]
         with self.tx() as db:
             old = db.execute("SELECT data FROM listings WHERE key=?", (key,)).fetchone()
-            prev = None
-            if old:
-                prev = json.loads(old["data"]).get("price_pcm")
-                db.execute(
-                    "UPDATE listings SET data=?, content_hash=?, last_seen=? WHERE key=?",
-                    (json.dumps(data), content_hash, t, key),
-                )
-            else:
-                db.execute(
-                    "INSERT INTO listings(key,portal,source_id,data,content_hash,first_seen,last_seen) VALUES(?,?,?,?,?,?,?)",
-                    (key, portal, source_id, json.dumps(data), content_hash, t, t),
-                )
-            price = data.get("price_pcm")
+            db.execute(
+                """INSERT INTO listings(key,portal,source_id,data,content_hash,first_seen,last_seen)
+                   VALUES(?,?,?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET data=excluded.data,
+                   content_hash=excluded.content_hash, last_seen=excluded.last_seen""",
+                (key, listing.portal, listing.source_id, data, content_hash, t, t),
+            )
+            price = listing.price_pcm
             if price is not None:
                 last = db.execute(
-                    "SELECT price FROM price_history WHERE listing_key=? ORDER BY seen_at DESC, rowid DESC LIMIT 1", (key,)
+                    "SELECT price FROM price_history WHERE listing_key=? ORDER BY seen_at DESC, rowid DESC LIMIT 1",
+                    (key,),
                 ).fetchone()
                 if not last or last["price"] != price:
                     db.execute("INSERT INTO price_history VALUES(?,?,?)", (key, price, t))
-            return old is None, prev
+            return json.loads(old["data"]).get("price_pcm") if old else None
 
     def get_listing(self, key: str) -> dict | None:
-        r = self.one("SELECT * FROM listings WHERE key=?", (key,))
-        if not r:
-            return None
-        d = json.loads(r["data"])
-        d["_hash"] = r["content_hash"]
-        d["_first_seen"] = r["first_seen"]
-        return d
+        row = self.one("SELECT data FROM listings WHERE key=?", (key,))
+        return json.loads(row["data"]) if row else None
 
     def price_history(self, key: str) -> list[dict]:
-        return [dict(r) for r in self.q(
-            "SELECT price, seen_at FROM price_history WHERE listing_key=? ORDER BY seen_at, rowid", (key,))]
+        return [
+            dict(r)
+            for r in self.q(
+                "SELECT price, seen_at FROM price_history WHERE listing_key=? ORDER BY seen_at, rowid", (key,)
+            )
+        ]
 
     # ---- sightings ------------------------------------------------------
     def touch_sighting(self, sid: int, key: str) -> bool:
@@ -152,14 +150,12 @@ class Store:
         t = now()
         r = self.one("SELECT 1 FROM sightings WHERE search_id=? AND listing_key=?", (sid, key))
         if r:
-            self.run("UPDATE sightings SET last_seen=?, removed_at=NULL WHERE search_id=? AND listing_key=?", (t, sid, key))
+            self.run(
+                "UPDATE sightings SET last_seen=?, removed_at=NULL WHERE search_id=? AND listing_key=?", (t, sid, key)
+            )
             return False
         self.run("INSERT INTO sightings(search_id,listing_key,first_seen,last_seen) VALUES(?,?,?,?)", (sid, key, t, t))
         return True
-
-    def get_sighting(self, sid: int, key: str) -> dict | None:
-        r = self.one("SELECT * FROM sightings WHERE search_id=? AND listing_key=?", (sid, key))
-        return dict(r) if r else None
 
     def set_verdict(self, sid: int, key: str, verdict: str, score: float, detail: dict, eval_key: str) -> None:
         self.run(
@@ -173,7 +169,8 @@ class Store:
     def mark_removed(self, sid: int, portal: str, seen_keys: set[str], started: str) -> int:
         """After a complete scan of `portal`, flag sightings not seen in it as removed."""
         rows = self.q(
-            "SELECT listing_key FROM sightings WHERE search_id=? AND removed_at IS NULL AND listing_key LIKE ? AND last_seen<?",
+            "SELECT listing_key FROM sightings "
+            "WHERE search_id=? AND removed_at IS NULL AND listing_key LIKE ? AND last_seen<?",
             (sid, portal + ":%", started),
         )
         gone = [r["listing_key"] for r in rows if r["listing_key"] not in seen_keys]
@@ -181,21 +178,35 @@ class Store:
             self.run("UPDATE sightings SET removed_at=? WHERE search_id=? AND listing_key=?", (now(), sid, k))
         return len(gone)
 
-    def sightings_for(self, sid: int) -> list[dict]:
+    def sightings_for(self, sid: int, key: str | None = None, *, saved_only: bool = False) -> list[dict]:
+        sql = """SELECT s.*, l.data, COALESCE(f.state,'none') AS fb_state, COALESCE(f.note,'') AS fb_note
+                 FROM sightings s JOIN listings l ON l.key=s.listing_key
+                 LEFT JOIN feedback f ON f.search_id=s.search_id AND f.listing_key=s.listing_key
+                 WHERE s.search_id=?"""
+        params = [sid]
+        if key is not None:
+            sql += " AND s.listing_key=?"
+            params.append(key)
+        if saved_only:
+            sql += " AND f.state='saved' AND s.verdict IS NOT NULL"
+        return [
+            {**row, "data": json.loads(row["data"]), "detail": json.loads(row["detail"]) if row["detail"] else None}
+            for row in self.q(sql, params)
+        ]
+
+    def get_sighting(self, sid: int, key: str) -> dict | None:
+        rows = self.sightings_for(sid, key)
+        return rows[0] if rows else None
+
+    def verdict_counts(self, sid: int) -> dict:
         rows = self.q(
-            """SELECT s.*, l.data, COALESCE(f.state,'none') AS fb_state, COALESCE(f.note,'') AS fb_note
-               FROM sightings s JOIN listings l ON l.key=s.listing_key
-               LEFT JOIN feedback f ON f.search_id=s.search_id AND f.listing_key=s.listing_key
-               WHERE s.search_id=?""",
+            """SELECT s.verdict, COUNT(*) FROM sightings s
+               LEFT JOIN feedback f USING(search_id, listing_key)
+               WHERE s.search_id=? AND s.removed_at IS NULL AND s.verdict IS NOT NULL
+               AND COALESCE(f.state,'none') != 'dismissed' GROUP BY s.verdict""",
             (sid,),
         )
-        out = []
-        for r in rows:
-            d = dict(r)
-            d["data"] = json.loads(d["data"])
-            d["detail"] = json.loads(d["detail"]) if d["detail"] else None
-            out.append(d)
-        return out
+        return {"match": 0, "maybe": 0, "reject": 0, **dict(rows)}
 
     def clear_results(self, sid: int) -> None:
         with self.tx() as db:
@@ -210,29 +221,30 @@ class Store:
         cur_note = r["note"] if r else ""
         self.run(
             "INSERT INTO feedback(search_id,listing_key,state,note,updated_at) VALUES(?,?,?,?,?) "
-            "ON CONFLICT(search_id,listing_key) DO UPDATE SET state=excluded.state, note=excluded.note, updated_at=excluded.updated_at",
+            "ON CONFLICT(search_id,listing_key) DO UPDATE SET "
+            "state=excluded.state, note=excluded.note, updated_at=excluded.updated_at",
             (sid, key, state if state is not None else cur_state, note if note is not None else cur_note, now()),
         )
         return {"state": state if state is not None else cur_state, "note": note if note is not None else cur_note}
 
-    # ---- runs -----------------------------------------------------------
     def create_run(self, sid: int, trigger: str) -> int:
-        return self.run("INSERT INTO runs(search_id,status,trigger,started_at) VALUES(?,?,?,?)",
-                        (sid, "running", trigger, now()))
+        return self.run(
+            "INSERT INTO runs(search_id,status,trigger,started_at) VALUES(?,?,?,?)", (sid, "running", trigger, now())
+        )
 
-    def update_run(self, rid: int, status: str | None = None, progress: dict | None = None, error: str | None = None,
-                   finished: bool = False) -> None:
-        sets, args = [], []
-        if status:
-            sets.append("status=?"); args.append(status)
-        if progress is not None:
-            sets.append("progress=?"); args.append(json.dumps(progress))
-        if error is not None:
-            sets.append("error=?"); args.append(error)
-        if finished:
-            sets.append("finished_at=?"); args.append(now())
-        if sets:
-            self.run(f"UPDATE runs SET {','.join(sets)} WHERE id=?", (*args, rid))
+    def update_run(
+        self,
+        rid: int,
+        status: str | None = None,
+        progress: dict | None = None,
+        error: str | None = None,
+        finished: bool = False,
+    ) -> None:
+        self.run(
+            """UPDATE runs SET status=COALESCE(?,status), progress=COALESCE(?,progress),
+               error=COALESCE(?,error), finished_at=COALESCE(?,finished_at) WHERE id=?""",
+            (status, json.dumps(progress) if progress is not None else None, error, now() if finished else None, rid),
+        )
 
     def get_run(self, rid: int) -> dict | None:
         r = self.one("SELECT * FROM runs WHERE id=?", (rid,))
@@ -251,7 +263,8 @@ class Store:
     def mark_interrupted(self) -> int:
         with self.lock:
             cur = self.db.execute(
-                "UPDATE runs SET status='interrupted', finished_at=?, error='Server restarted during run' WHERE status='running'",
+                "UPDATE runs SET status='interrupted', finished_at=?, error='Server restarted during run' "
+                "WHERE status='running'",
                 (now(),),
             )
             return cur.rowcount
@@ -266,9 +279,11 @@ class Store:
 
     def put_watch(self, sid: int, interval: int, start: str | None, end: str | None, next_run: str) -> None:
         self.run(
-            "INSERT INTO watches(search_id,interval_minutes,active_start,active_end,enabled,next_run) VALUES(?,?,?,?,1,?) "
-            "ON CONFLICT(search_id) DO UPDATE SET interval_minutes=excluded.interval_minutes, active_start=excluded.active_start, "
-            "active_end=excluded.active_end, enabled=1, next_run=excluded.next_run",
+            "INSERT INTO watches(search_id,interval_minutes,active_start,active_end,enabled,next_run) "
+            "VALUES(?,?,?,?,1,?) "
+            "ON CONFLICT(search_id) DO UPDATE SET interval_minutes=excluded.interval_minutes, "
+            "active_start=excluded.active_start, active_end=excluded.active_end, enabled=1, "
+            "next_run=excluded.next_run",
             (sid, interval, start, end, next_run),
         )
 
@@ -281,14 +296,27 @@ class Store:
     def delete_watch(self, sid: int) -> None:
         self.run("DELETE FROM watches WHERE search_id=?", (sid,))
 
-    # ---- caches ---------------------------------------------------------
+    def add_notification(self, sid: int, key: str | None, kind: str, message: str) -> int:
+        return self.run(
+            "INSERT INTO notifications(search_id,listing_key,kind,message,created_at) VALUES(?,?,?,?,?)",
+            (sid, key, kind, message, now()),
+        )
+
+    def notifications(self, sid: int, limit: int = 20) -> list[dict]:
+        return [
+            dict(r)
+            for r in self.q("SELECT * FROM notifications WHERE search_id=? ORDER BY id DESC LIMIT ?", (sid, limit))
+        ]
+
     def geo_get(self, query: str) -> dict | None:
         r = self.one("SELECT * FROM geocache WHERE query=?", (query,))
         return dict(r) if r else None
 
     def geo_put(self, query: str, lat: float | None, lon: float | None, status: str, precision: str = "area") -> None:
-        self.run("INSERT OR REPLACE INTO geocache(query, lat, lon, status, ts, precision) VALUES(?,?,?,?,?,?)",
-                 (query, lat, lon, status, now(), precision))
+        self.run(
+            "INSERT OR REPLACE INTO geocache(query, lat, lon, status, ts, precision) VALUES(?,?,?,?,?,?)",
+            (query, lat, lon, status, now(), precision),
+        )
 
     def llm_get(self, key: str) -> Any | None:
         r = self.one("SELECT value FROM llm_cache WHERE key=?", (key,))
@@ -304,12 +332,3 @@ class Store:
 
     def set_setting(self, key: str, value: str) -> None:
         self.run("INSERT OR REPLACE INTO settings(key, value) VALUES(?,?)", (key, value))
-
-    # ---- notifications --------------------------------------------------
-    def add_notification(self, sid: int, key: str | None, kind: str, message: str) -> int:
-        return self.run("INSERT INTO notifications(search_id,listing_key,kind,message,created_at) VALUES(?,?,?,?,?)",
-                        (sid, key, kind, message, now()))
-
-    def notifications(self, sid: int, limit: int = 20) -> list[dict]:
-        return [dict(r) for r in self.q(
-            "SELECT * FROM notifications WHERE search_id=? ORDER BY id DESC LIMIT ?", (sid, limit))]

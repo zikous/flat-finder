@@ -11,14 +11,16 @@ dependencies = [
   "beautifulsoup4>=4.12",
   "mcp>=1.2",
   "yoyo-migrations>=9.0.0",
+  "blinker>=1.9",
+  "sse-starlette>=3.0",
 ]
 
-[project.scripts]
-flat-finder = "flat_finder.__main__:main"
+[tool.uv]
+package = false
 
-[build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
+[tool.ruff]
+line-length = 120
 
-[tool.hatch.build.targets.wheel]
-packages = ["flat_finder"]
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+

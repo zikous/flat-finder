@@ -3,28 +3,29 @@
 Rightmove's search pages embed their results as JSON in a __NEXT_DATA__ script tag, so we read that
 rather than scraping the HTML.
 """
+
 from __future__ import annotations
 
-import json
-import re
+from models import AreaHints, Criteria, Listing
+from providers.fetch import PoliteClient, SourceBroken
 
-from .. import config
-from ..models import AreaHints, Criteria, Listing
-from .base import KM_PER_MILE, PageCallback, ScanResult, Source, area_slugs, guess_furnishing, monthly_price
-from .http import PoliteClient, SourceBroken
+from .base import (
+    KM_PER_MILE,
+    MAX_PAGES,
+    PageCallback,
+    ScanResult,
+    Source,
+    area_slugs,
+    guess_furnishing,
+    monthly_price,
+    next_page_props,
+)
 
 BASE = "https://www.rightmove.co.uk"
 LONDON_REGION = "REGION^93917"
 PAGE_SIZE = 24
 # Radii (in miles) Rightmove accepts.
 RADIUS_OPTIONS = [0.25, 0.5, 1, 3, 5, 10, 15, 20, 30, 40]
-
-
-def next_data(html: str) -> dict:
-    match = re.search(r'<script id="__NEXT_DATA__" type="application/json"[^>]*>(.*?)</script>', html, re.S)
-    if not match:
-        raise SourceBroken("Rightmove page had no embedded data (layout may have changed)")
-    return json.loads(match.group(1))
 
 
 def landing_page_name(slug: str) -> str:
@@ -38,7 +39,9 @@ def landing_page_name(slug: str) -> str:
 class Rightmove(Source):
     name = "rightmove"
 
-    async def _find_location_id(self, criteria: Criteria, area: AreaHints | None, http: PoliteClient) -> tuple[str, str]:
+    async def _find_location_id(
+        self, criteria: Criteria, area: AreaHints | None, http: PoliteClient
+    ) -> tuple[str, str]:
         """Return (locationIdentifier, note). Tries each candidate area name, then falls back to all London."""
         slugs = area_slugs(criteria, area)
         if not slugs:
@@ -47,8 +50,8 @@ class Rightmove(Source):
         for slug in slugs:
             try:
                 response = await http.get(f"{BASE}/property-to-rent/{landing_page_name(slug)}.html")
-                data = next_data(response.text)
-                return data["props"]["pageProps"]["searchResults"]["searchParameters"]["locationIdentifier"], ""
+                data = next_page_props(response.text, "Rightmove")
+                return data["searchResults"]["searchParameters"]["locationIdentifier"], ""
             except SourceBroken:
                 continue  # no page for that name; try the next one
         return LONDON_REGION, f"Rightmove has no page for '{criteria.location}', searched all London instead"
@@ -82,15 +85,16 @@ class Rightmove(Source):
         query = "&".join(f"{key}={str(value).replace('^', '%5E')}" for key, value in params.items())
         return f"{BASE}/property-to-rent/find.html?{query}"
 
-    async def scan(self, criteria: Criteria, http: PoliteClient, on_page: PageCallback,
-                   area: AreaHints | None = None) -> ScanResult:
+    async def scan(
+        self, criteria: Criteria, http: PoliteClient, on_page: PageCallback, area: AreaHints | None = None
+    ) -> ScanResult:
         location_id, note = await self._find_location_id(criteria, area, http)
         listings: dict[str, Listing] = {}
         complete = False
 
-        for page in range(config.MAX_PAGES):
+        for page in range(MAX_PAGES):
             response = await http.get(self._build_url(criteria, location_id, page * PAGE_SIZE))
-            results = next_data(response.text)["props"]["pageProps"]["searchResults"]
+            results = next_page_props(response.text, "Rightmove")["searchResults"]
             properties = results.get("properties", [])
 
             for raw in properties:
@@ -105,7 +109,7 @@ class Rightmove(Source):
                 break
 
         if not complete:
-            note = (note + "; " if note else "") + f"stopped after {config.MAX_PAGES} pages"
+            note = (note + "; " if note else "") + f"stopped after {MAX_PAGES} pages"
         return ScanResult(list(listings.values()), complete, note)
 
     def _parse(self, raw: dict) -> Listing | None:
@@ -116,11 +120,7 @@ class Rightmove(Source):
         features = [item["description"] for item in raw.get("keyFeatures") or []]
         summary = raw.get("summary") or ""
         location = raw.get("location") or {}
-        photos = [
-            image["srcUrl"].replace(":443", "")
-            for image in (raw.get("images") or [])[:6]
-            if image.get("srcUrl")
-        ]
+        photos = [image["srcUrl"].replace(":443", "") for image in (raw.get("images") or [])[:6] if image.get("srcUrl")]
         sub_type = raw.get("propertySubType") or ""
         full_text = " ".join([summary, *features])
         address = raw.get("displayAddress") or ""

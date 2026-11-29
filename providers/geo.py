@@ -1,13 +1,5 @@
-"""Turning places and addresses into coordinates, using free open data and no API keys.
+"""Turning places and addresses into coordinates, with free open data."""
 
-  - postcodes.io (MIT licensed; ONS Postcode Directory and Ordnance Survey Open Names) for postcodes
-    and outward codes such as "SW9". A full postcode is accurate to roughly a street.
-  - OpenStreetMap Nominatim for place names and street addresses.
-
-Results are cached in SQLite. We keep two failure cases apart on purpose:
-  - "not_found": the service answered and has no such place -> the address can't be located.
-  - "error":     the service could not be reached -> an outage, never cached.
-"""
 from __future__ import annotations
 
 import math
@@ -16,9 +8,9 @@ from dataclasses import dataclass
 
 import httpx
 
-from .models import AreaHints
-from .sources.http import PoliteClient
-from .store import Store
+from models import AreaHints
+from providers.fetch import PoliteClient
+from store import Store
 
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 POSTCODES_URL = "https://api.postcodes.io"
@@ -78,7 +70,7 @@ class Geocoder:
         # 1. A full postcode in the text is the most precise thing we can get.
         full = FULL_POSTCODE.search(query)
         if full:
-            result = await self._postcode(f"{full.group(1)} {full.group(2)}")
+            result = await self._postcode_lookup("postcodes", "".join(full.groups()), "exact")
             if result.status != "not_found":
                 return result
 
@@ -89,24 +81,15 @@ class Geocoder:
 
         # 3. Last resort: an outward code such as "SW9" gives the middle of that postcode district.
         outcode = OUTCODE.search(query)
-        if outcode and any(char.isdigit() for char in outcode.group(1)):
-            return await self._outcode(outcode.group(1))
+        if outcode:
+            return await self._postcode_lookup("outcodes", outcode.group(1), "area")
         return result
 
-    async def _postcode(self, postcode: str) -> GeoResult:
+    async def _postcode_lookup(self, endpoint: str, code: str, precision: str) -> GeoResult:
         try:
-            response = await self.postcodes.get(f"{POSTCODES_URL}/postcodes/{postcode.replace(' ', '')}",
-                                                respect_robots=False)
+            response = await self.postcodes.get(f"{POSTCODES_URL}/{endpoint}/{code}", respect_robots=False)
             data = response.json()["result"]
-            return GeoResult("ok", data["latitude"], data["longitude"], "exact")
-        except Exception as error:
-            return self._failure(error)
-
-    async def _outcode(self, outcode: str) -> GeoResult:
-        try:
-            response = await self.postcodes.get(f"{POSTCODES_URL}/outcodes/{outcode}", respect_robots=False)
-            data = response.json()["result"]
-            return GeoResult("ok", data["latitude"], data["longitude"], "area")
+            return GeoResult("ok", data["latitude"], data["longitude"], precision)
         except Exception as error:
             return self._failure(error)
 
@@ -146,7 +129,8 @@ class Geocoder:
         hints = AreaHints(found.lat, found.lon)
         try:
             nearest = await self.postcodes.get(
-                f"{POSTCODES_URL}/postcodes?lon={found.lon}&lat={found.lat}&limit=1", respect_robots=False)
+                f"{POSTCODES_URL}/postcodes?lon={found.lon}&lat={found.lat}&limit=1", respect_robots=False
+            )
             top = (nearest.json().get("result") or [None])[0]
             if top:
                 hints.outcode = top["outcode"]
@@ -160,7 +144,9 @@ class Geocoder:
             try:
                 around = await self.postcodes.get(
                     f"{POSTCODES_URL}/outcodes?lon={found.lon}&lat={found.lat}"
-                    f"&radius={int(min(radius_km, 25) * 1000)}&limit=10", respect_robots=False)
+                    f"&radius={int(min(radius_km, 25) * 1000)}&limit=10",
+                    respect_robots=False,
+                )
                 hints.nearby_outcodes = [item["outcode"] for item in around.json().get("result") or []]
             except Exception:
                 pass

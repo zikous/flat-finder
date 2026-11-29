@@ -1,20 +1,17 @@
-"""A polite HTTP client for portals.
+"""A polite HTTP client for portals."""
 
-It does three things on top of httpx:
-  1. checks robots.txt before every request,
-  2. waits between requests to the same host,
-  3. turns "we were blocked" and "the page changed shape" into clear errors.
-"""
 from __future__ import annotations
 
 import asyncio
+import os
 import re
 import time
 from urllib.parse import urlsplit
 
 import httpx
 
-from .. import config
+HOST_INTERVAL_SECONDS = float(os.environ.get("FLAT_FINDER_HOST_INTERVAL", "2.5"))  # pause between requests to one site
+USER_AGENT = "Mozilla/5.0 (compatible; flat-finder-local/0.1; personal use)"
 
 
 class SourceBlocked(Exception):
@@ -102,9 +99,9 @@ BOT_CHECK_MARKERS = ("captcha", "are you a robot", "access denied", "unusual tra
 
 class PoliteClient:
     def __init__(self, min_interval: float | None = None):
-        self.min_interval = config.HOST_INTERVAL_SECONDS if min_interval is None else min_interval
+        self.min_interval = HOST_INTERVAL_SECONDS if min_interval is None else min_interval
         self.client = httpx.AsyncClient(
-            headers={"User-Agent": config.USER_AGENT, "Accept-Language": "en-GB,en;q=0.8"},
+            headers={"User-Agent": USER_AGENT, "Accept-Language": "en-GB,en;q=0.8"},
             timeout=20,
             follow_redirects=True,
         )

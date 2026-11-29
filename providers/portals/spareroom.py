@@ -1,4 +1,5 @@
 """SpareRoom rooms and flatshares. Cards carry their data in data-listing-* attributes."""
+
 from __future__ import annotations
 
 import html
@@ -6,10 +7,10 @@ import re
 
 from bs4 import BeautifulSoup
 
-from .. import config
-from ..models import AreaHints, Criteria, Listing
-from .base import PageCallback, ScanResult, Source, area_slugs, guess_furnishing, iso_days_ago, monthly_price
-from .http import PoliteClient, SourceBroken
+from models import AreaHints, Criteria, Listing
+from providers.fetch import PoliteClient, SourceBroken
+
+from .base import MAX_PAGES, PageCallback, ScanResult, Source, area_slugs, guess_furnishing, iso_days_ago, monthly_price
 
 BASE = "https://www.spareroom.co.uk"
 
@@ -34,8 +35,9 @@ class SpareRoom(Source):
         # No rent or sort parameters: SpareRoom's robots.txt rules those out, so we filter ourselves.
         return BASE + path + (f"?offset={offset}" if offset else "")
 
-    async def scan(self, criteria: Criteria, http: PoliteClient, on_page: PageCallback,
-                   area: AreaHints | None = None) -> ScanResult:
+    async def scan(
+        self, criteria: Criteria, http: PoliteClient, on_page: PageCallback, area: AreaHints | None = None
+    ) -> ScanResult:
         # SpareRoom knows area names (not postcodes); take the first name it has a page for.
         slug = None
         for candidate in area_slugs(criteria, area):
@@ -50,7 +52,7 @@ class SpareRoom(Source):
         complete = False
         offset = 0
 
-        for _ in range(config.MAX_PAGES):
+        for _ in range(MAX_PAGES):
             response = await http.get(self._search_url(slug, offset))
             cards = BeautifulSoup(response.text, "html.parser").select("li.listing-result")
 
@@ -67,7 +69,7 @@ class SpareRoom(Source):
                 break
             offset += len(cards)
 
-        note = "" if complete else f"stopped after {config.MAX_PAGES} pages"
+        note = "" if complete else f"stopped after {MAX_PAGES} pages"
         if slug is None and not criteria.all_london and criteria.location:
             note = (note + "; " if note else "") + "no SpareRoom page for that area, searched all London"
         return ScanResult(list(listings.values()), complete, note)

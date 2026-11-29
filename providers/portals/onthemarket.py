@@ -1,25 +1,30 @@
 """OnTheMarket lettings. Like Rightmove, the pages embed their data as JSON."""
+
 from __future__ import annotations
 
 import html
-import json
 import re
 
-from .. import config
-from ..models import AreaHints, Listing
+from models import AreaHints, Listing
+from providers.fetch import PoliteClient, SourceBroken
+
 from .base import (
-    PageCallback, ScanResult, Source, area_slugs, guess_furnishing, iso_days_ago, monthly_price,
+    MAX_PAGES,
+    PageCallback,
+    ScanResult,
+    Source,
+    area_slugs,
+    guess_furnishing,
+    iso_days_ago,
+    monthly_price,
+    next_page_props,
 )
-from .http import PoliteClient, SourceBroken
 
 BASE = "https://www.onthemarket.com"
 
 
 def redux_state(page_html: str) -> dict:
-    match = re.search(r'<script id="__NEXT_DATA__" type="application/json"[^>]*>(.*?)</script>', page_html, re.S)
-    if not match:
-        raise SourceBroken("OnTheMarket page had no embedded data (layout may have changed)")
-    return json.loads(match.group(1))["props"]["pageProps"]["initialReduxState"]
+    return next_page_props(page_html, "OnTheMarket")["initialReduxState"]
 
 
 def strip_tags(text: str) -> str:
@@ -46,13 +51,14 @@ class OnTheMarket(Source):
         url = f"{BASE}/to-rent/property/{slug}/"
         return url + (f"?page={page}" if page > 1 else "")
 
-    async def scan(self, criteria, http: PoliteClient, on_page: PageCallback,
-                   area: AreaHints | None = None) -> ScanResult:
+    async def scan(
+        self, criteria, http: PoliteClient, on_page: PageCallback, area: AreaHints | None = None
+    ) -> ScanResult:
         slugs = area_slugs(criteria, area) or ["london"]
         # With several neighbouring areas, share the page budget between them.
-        pages_each = max(1, config.MAX_PAGES // len(slugs))
+        pages_each = max(1, MAX_PAGES // len(slugs))
         listings: dict[str, Listing] = {}
-        complete = True
+        capped = False
         notes = []
         scanned_any = False
 
@@ -70,7 +76,7 @@ class OnTheMarket(Source):
                     if not results.get("paginationControls", {}).get("next"):
                         break
                 else:
-                    complete = False  # ran out of page budget before the last page
+                    capped = True
             except SourceBroken as error:
                 if len(slugs) == 1:
                     raise
@@ -78,9 +84,9 @@ class OnTheMarket(Source):
 
         if not scanned_any:
             raise SourceBroken("; ".join(notes) or "OnTheMarket had no page for this area")
-        if not complete:
+        if capped:
             notes.append(f"stopped after {pages_each} page(s) per area")
-        return ScanResult(list(listings.values()), complete, "; ".join(notes))
+        return ScanResult(list(listings.values()), not notes, "; ".join(notes))
 
     def _parse(self, raw: dict) -> Listing | None:
         price_text = raw.get("price") or ""
