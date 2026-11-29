@@ -4,8 +4,8 @@
 
     let { status = $bindable(null) }: { status?: AssistantStatus | null } = $props();
     let switchError = $state("");
+    let wanted = $state(""); // an assistant the renter picked that cannot run; kept on screen with the red light
     let timer: ReturnType<typeof setTimeout>;
-    let errorTimer: ReturnType<typeof setTimeout>;
     let stopped = false;
 
     async function poll() {
@@ -21,24 +21,23 @@
     onDestroy(() => {
         stopped = true;
         clearTimeout(timer);
-        clearTimeout(errorTimer);
     });
 
     async function choose(event: Event) {
         const select = event.currentTarget as HTMLSelectElement;
         switchError = "";
+        wanted = "";
         try {
             status = await api.selectAssistant(select.value);
         } catch (caught) {
-            // The server refused (not installed, or busy): keep the old choice and say why on the red light.
+            // The server refused (not installed, or busy). Show the chosen one with a red light and the reason on
+            // hover; the server keeps using the previous assistant until a working one is chosen.
             switchError = errorMessage(caught);
-            select.value = status?.active ?? select.value;
-            clearTimeout(errorTimer);
-            errorTimer = setTimeout(() => (switchError = ""), 10000);
+            wanted = select.value;
         }
     }
 
-    let problem = $derived(switchError || status?.problem || "");
+    let problem = $derived((wanted && switchError) || status?.problem || "");
     let tooltip = $derived(problem || (status?.live ? "Working…" : "Ready"));
 </script>
 
@@ -48,7 +47,7 @@
         <label for="assistant" class="sr-only">AI assistant</label>
         <select
             id="assistant"
-            value={status.active}
+            value={wanted || status.active}
             onchange={choose}
             disabled={status.live > 0}
             aria-describedby="assistant-state"

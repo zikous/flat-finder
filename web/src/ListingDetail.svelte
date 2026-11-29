@@ -24,6 +24,18 @@
     let noteSaved = $state(false);
     let activePhoto = $state(0);
 
+    function stepPhoto(direction: number) {
+        const count = detail?.listing.photos.length ?? 0;
+        if (count > 1) activePhoto = (activePhoto + direction + count) % count;
+    }
+
+    // Left and right arrow keys flip through the photos (unless the renter is typing).
+    function onKey(event: KeyboardEvent) {
+        if ((event.target as HTMLElement).matches("input, textarea, select")) return;
+        if (event.key === "ArrowLeft") stepPhoto(-1);
+        if (event.key === "ArrowRight") stepPhoto(1);
+    }
+
     const factorNames: Record<string, string> = {
         price: "Price",
         preferences: "Preference fit",
@@ -58,6 +70,8 @@
     }
 </script>
 
+<svelte:window onkeydown={onKey} />
+
 <Dialog.Root open={true} onOpenChange={(open) => !open && onClose()}>
     <Dialog.Portal>
         <Dialog.Overlay class="overlay" />
@@ -86,17 +100,31 @@
 
                 {#if listing.photos.length}
                     <div class="hero">
+                        {#if listing.photos.length > 1}
+                            <button class="photo-nav prev" aria-label="Previous photo" onclick={() => stepPhoto(-1)}>
+                                ‹
+                            </button>
+                            <button class="photo-nav next" aria-label="Next photo" onclick={() => stepPhoto(1)}>
+                                ›
+                            </button>
+                            <span class="photo-count num" aria-hidden="true">
+                                {activePhoto + 1} / {listing.photos.length}
+                            </span>
+                        {/if}
                         <img
                             src={listing.photos[activePhoto]}
                             alt="Photo {activePhoto + 1} of {listing.photos.length}"
                         />
                     </div>
+                    {@const note = verdict.photo_notes?.find((item) => item.photo === activePhoto + 1)}
+                    {#if note}<p class="photo-note small">{note.note}</p>{/if}
                     {#if listing.photos.length > 1}
                         <div class="thumbs" role="group" aria-label="Choose a photo">
                             {#each listing.photos as photo, index}
                                 <button
                                     class="thumb"
                                     class:active={index === activePhoto}
+                                    class:noted={verdict.photo_notes?.some((item) => item.photo === index + 1)}
                                     aria-label="Show photo {index + 1}"
                                     aria-pressed={index === activePhoto}
                                     onclick={() => (activePhoto = index)}
@@ -159,6 +187,11 @@
                                     <li class={item.status}>
                                         <strong>{item.preference}</strong>
                                         <span class="tag {item.status}">{evidenceLabel(item.status)}</span>
+                                        {#if item.source === "photo" && item.photo}
+                                            <button class="tag link" onclick={() => (activePhoto = item.photo! - 1)}>
+                                                photo {item.photo}
+                                            </button>
+                                        {:else if item.source === "photo"}<span class="tag">from photos</span>{/if}
                                         {#if item.quote}<blockquote>“{item.quote}”</blockquote>{/if}
                                     </li>
                                 {/each}

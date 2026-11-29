@@ -170,7 +170,7 @@ async def clear_results(service: ServiceDep, search_id: int):
 
 @router.get("/searches/{search_id}/listing")
 async def get_listing(service: ServiceDep, search_id: int, key: str):
-    return service.listing_detail(search_id, key)
+    return await service.listing_detail(search_id, key)
 
 
 @router.put("/searches/{search_id}/feedback")

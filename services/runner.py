@@ -14,7 +14,7 @@ from providers.geo import Geocoder, distance_km
 from providers.llm import LLM, LLMUnavailable
 from providers.portals import OnTheMarket, Rightmove, ScanResult, Source, SpareRoom, Zoopla
 from services.extraction import analyse_listing, needs_qualitative
-from services.matching import Position, evaluate, evaluation_key, hard_rejections
+from services.matching import Position, evaluate, evaluation_key, hard_rejections, too_far
 from store import Store, now
 
 MAX_LLM_LISTINGS = int(os.environ.get("FLAT_FINDER_MAX_LLM_LISTINGS", "25"))  # listings analysed per run
@@ -44,6 +44,7 @@ class SearchRunner:
         self.llm = llm
         self.events = Signal()
         self.http = PoliteClient()
+        self.photo_http = PoliteClient(min_interval=0.2)  # photo servers are made for many requests
         self.geocoder = Geocoder(store)
         portals = [Rightmove(), OnTheMarket(), Zoopla(), SpareRoom()]
         self.sources: dict[str, Source] = {source.name: source for source in portals}
@@ -56,6 +57,7 @@ class SearchRunner:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
         await self.http.close()
+        await self.photo_http.close()
         await self.geocoder.close()
 
     def is_busy(self) -> bool:
@@ -195,6 +197,16 @@ class SearchRunner:
                 if previous_price and listing.price_pcm and previous_price - listing.price_pcm >= MIN_PRICE_DROP_GBP:
                     outcome.price_drops.append((listing.key, previous_price, listing.price_pcm))
 
+    async def full_listing(self, listing: Listing) -> Listing:
+        """Read the listing's own page once (full description, every photo) and remember it."""
+        source = self.sources.get(listing.portal)
+        if listing.detailed or not source:
+            return listing
+        listing = await source.enrich(listing, self.http)
+        listing.detailed = True
+        self.store.upsert_listing(listing)
+        return listing
+
     def _keep_earlier_details(self, listing: Listing) -> None:
         """Search pages only carry a teaser. Don't lose a full description we already fetched."""
         stored = self.store.get_listing(listing.key)
@@ -205,6 +217,8 @@ class SearchRunner:
         listing.furnishing = listing.furnishing or stored.get("furnishing")
         listing.available = listing.available or stored.get("available")
         listing.features = listing.features or stored.get("features", [])
+        if stored.get("detailed"):
+            listing.photos, listing.detailed = stored["photos"], True
         if listing.lat is None:
             listing.lat, listing.lon = stored.get("lat"), stored.get("lon")
 
@@ -289,28 +303,19 @@ class SearchRunner:
         budget: "_Budget",
         progress: dict,
     ) -> Qualitative | None:
-        """Ask Claude about the listing text, but only for listings still in the running."""
+        """Ask the assistant about the listing (text and photos), but only for listings still in the running."""
         if not needs_qualitative(criteria) or budget.assistant_down:
             return None
-        if (
-            hard_rejections(listing, criteria)
-            or position.distance_km is not None
-            and criteria.max_distance_km
-            and position.distance_km > criteria.max_distance_km
-        ):
+        if hard_rejections(listing, criteria) or too_far(position.distance_km, criteria):
             return None
         if budget.analyses <= 0:
             return None
 
-        source = self.sources.get(listing.portal)
-        if source and not listing.description:
-            listing = await source.enrich(listing, self.http)
-            self.store.upsert_listing(listing)
+        listing = await self.full_listing(listing)
 
-        text = "\n".join([listing.title, listing.address, listing.description, *listing.features])
         try:
             budget.analyses -= 1
-            return await analyse_listing(self.llm, criteria, text)
+            return await analyse_listing(self.llm, criteria, listing, self.photo_http)
         except LLMUnavailable as error:
             budget.assistant_down = True
             progress["warnings"].append(f"The AI assistant was unavailable, so preferences were not checked ({error})")

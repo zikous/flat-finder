@@ -1,4 +1,4 @@
-from .listing import AreaHints, Evidence, Listing, Qualitative, Verdict
+from .listing import AreaHints, Evidence, Listing, PhotoNote, Qualitative, Verdict
 from .search import Criteria, Furnishing, Issue, Preference, PropertyType, Strength, Understanding
 
 __all__ = [
@@ -8,6 +8,7 @@ __all__ = [
     "Furnishing",
     "Issue",
     "Listing",
+    "PhotoNote",
     "Preference",
     "PropertyType",
     "Qualitative",

@@ -216,7 +216,7 @@ class SearchService:
             "area": data["area"],
             "price_pcm": data["price_pcm"],
             "bedrooms": data["bedrooms"],
-            "photo": data["photos"][0] if data["photos"] else None,
+            "photos": data["photos"],
             "added": data["added"],
             "first_seen": sighting["first_seen"],
             "verdict": sighting["verdict"],
@@ -228,15 +228,17 @@ class SearchService:
             "price_drop": price_drop,
         }
 
-    def listing_detail(self, search_id: int, key: str) -> dict:
+    async def listing_detail(self, search_id: int, key: str) -> dict:
         """Everything stored about one listing: score breakdown, evidence quotes, risks, price history."""
         sighting = self.store.get_sighting(search_id, key)
         if not sighting:
             raise NotFound("That listing is not in this search")
+        listing = await self.runner.full_listing(Listing.model_validate(sighting["data"]))
+        sighting["data"] = listing.model_dump()
         history = self.store.price_history(key)
         return {
             "card": self._result_card(sighting, history) if sighting["verdict"] is not None else None,
-            "listing": Listing.model_validate(sighting["data"]).model_dump(),
+            "listing": sighting["data"],
             "verdict": sighting["detail"] or {},
             "price_history": history,
             "feedback": {"state": sighting["fb_state"], "note": sighting["fb_note"]},

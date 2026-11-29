@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import os
 import shutil
@@ -54,6 +55,17 @@ async def run_command(args: list[str], prompt: str, timeout: float, setup_help: 
     return out.decode(errors="replace")
 
 
+def image_type(data: bytes) -> tuple[str, str]:
+    """(media type, file extension) of a photo, judged from its first bytes."""
+    if data.startswith(b"\x89PNG"):
+        return "image/png", "png"
+    if data.startswith(b"GIF8"):
+        return "image/gif", "gif"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp", "webp"
+    return "image/jpeg", "jpg"
+
+
 class Provider:
     name = "base"
     label = "Assistant"
@@ -63,7 +75,7 @@ class Provider:
     def installed(self) -> bool:
         return shutil.which(self.binary) is not None
 
-    async def complete(self, prompt: str, schema: dict, system: str, timeout: float) -> dict:
+    async def complete(self, prompt: str, schema: dict, system: str, timeout: float, photos: list[bytes]) -> dict:
         raise NotImplementedError
 
 
@@ -76,12 +88,10 @@ class ClaudeCode(Provider):
         "then retry. Set FLAT_FINDER_CLAUDE if the binary is not on PATH."
     )
 
-    async def complete(self, prompt: str, schema: dict, system: str, timeout: float) -> dict:
+    async def complete(self, prompt: str, schema: dict, system: str, timeout: float, photos: list[bytes]) -> dict:
         args = [
             self.binary,
             "-p",
-            "--output-format",
-            "json",
             "--json-schema",
             json.dumps(schema),
             "--tools",
@@ -90,15 +100,18 @@ class ClaudeCode(Provider):
             "--system-prompt",
             system,
         ]
+        if photos:
+            # Photos go in as image blocks of a stream-json message; the answer comes back as a stream of events.
+            args += ["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]
+            prompt = json.dumps({"type": "user", "message": {"role": "user", "content": self._content(prompt, photos)}})
+        else:
+            args += ["--output-format", "json"]
         if LLM_MODEL:
             args += ["--model", LLM_MODEL]
         with tempfile.TemporaryDirectory() as folder:
             out = await run_command(args, prompt, timeout, self.setup_help, folder)
 
-        try:
-            envelope = json.loads(out)
-        except json.JSONDecodeError:
-            raise LLMUnavailable("Claude returned output that was not JSON.") from None
+        envelope = self._final_result(out, streamed=bool(photos))
         if envelope.get("is_error"):
             raise LLMUnavailable(f"Claude reported an error: {str(envelope.get('result'))[:300]}")
 
@@ -108,8 +121,27 @@ class ClaudeCode(Provider):
                 data = json.loads(envelope.get("result") or "")
             except json.JSONDecodeError:
                 raise LLMUnavailable("Claude did not return structured output.") from None
-
         return data
+
+    @staticmethod
+    def _content(prompt: str, photos: list[bytes]) -> list[dict]:
+        content = [{"type": "text", "text": prompt}]
+        for photo in photos:
+            media_type, _ = image_type(photo)
+            data = base64.b64encode(photo).decode()
+            content.append({"type": "image", "source": {"type": "base64", "media_type": media_type, "data": data}})
+        return content
+
+    @staticmethod
+    def _final_result(out: str, streamed: bool) -> dict:
+        """The CLI's final answer: the whole output, or the last "result" event of a stream."""
+        try:
+            if not streamed:
+                return json.loads(out)
+            events = [json.loads(line) for line in out.splitlines() if line.strip()]
+            return next(event for event in reversed(events) if event.get("type") == "result")
+        except (json.JSONDecodeError, StopIteration):
+            raise LLMUnavailable("Claude returned output that was not JSON.") from None
 
 
 class Codex(Provider):
@@ -121,7 +153,7 @@ class Codex(Provider):
         "run `codex login`, then retry. Set FLAT_FINDER_CODEX if the binary is not on PATH."
     )
 
-    async def complete(self, prompt: str, schema: dict, system: str, timeout: float) -> dict:
+    async def complete(self, prompt: str, schema: dict, system: str, timeout: float, photos: list[bytes]) -> dict:
         with tempfile.TemporaryDirectory() as folder:
             schema_file = Path(folder) / "schema.json"
             answer_file = Path(folder) / "answer.json"
@@ -140,6 +172,10 @@ class Codex(Provider):
             ]
             if LLM_MODEL:
                 args += ["--model", LLM_MODEL]
+            for number, photo in enumerate(photos, start=1):
+                photo_file = Path(folder) / f"photo-{number}.{image_type(photo)[1]}"
+                photo_file.write_bytes(photo)
+                args.append(f"--image={photo_file}")
             await run_command([*args, "-"], f"{system}\n\n{prompt}", timeout, self.setup_help, folder)
             try:
                 return json.loads(answer_file.read_text())
@@ -179,11 +215,13 @@ class LLM:
         self.in_flight = 0
         self._limit = asyncio.Semaphore(3)  # never more than three assistant processes at once
 
-    async def structured(self, prompt: str, model: type[T], system: str, timeout: float = 120) -> T:
+    async def structured(
+        self, prompt: str, model: type[T], system: str, timeout: float = 120, photos: list[bytes] | None = None
+    ) -> T:
         async with self._limit:
             self.in_flight += 1
             try:
-                data = await self.provider.complete(prompt, model.model_json_schema(), system, timeout)
+                data = await self.provider.complete(prompt, model.model_json_schema(), system, timeout, photos or [])
             finally:
                 self.in_flight -= 1
         try:

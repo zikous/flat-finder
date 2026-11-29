@@ -13,6 +13,7 @@ from providers.fetch import PoliteClient, SourceBroken
 from .base import MAX_PAGES, PageCallback, ScanResult, Source, area_slugs, guess_furnishing, iso_days_ago, monthly_price
 
 BASE = "https://www.spareroom.co.uk"
+LISTING_PHOTO = re.compile(r"(?:https:)?//photos\d?\.spareroom\.co\.uk/images/flatshare/listings/large/[^\"'\s)>?]+")
 
 
 def money(text: str) -> int | None:
@@ -106,7 +107,21 @@ class SpareRoom(Source):
             available="now" if attr("available-now") == "1" else None,
             description=text,
             features=[attr("advertiser-role")] if attr("advertiser-role") else [],
-            photos=[photo_url(image["src"])] if image and image.get("src") else [],
+            photos=[photo_url(image["src"].split("?")[0])] if image and image.get("src") else [],
             added=iso_days_ago(int(days_old)) if days_old.isdigit() else None,
             is_room=True,
         )
+
+    async def enrich(self, listing: Listing, http: PoliteClient) -> Listing:
+        """The search card shows one photo. The listing page has all of them, in full size."""
+        try:
+            response = await http.get(listing.url)
+        except SourceBroken:
+            return listing
+        found = dict.fromkeys(photo_url(match) for match in LISTING_PHOTO.findall(response.text))
+        # The page also shows "similar ads", each with a square thumbnail; the gallery's photos have none.
+        thumbnails = set(re.findall(r"listings/square/(\S+?\.jpg)", response.text))
+        photos = [url for url in found if url.split("/large/")[1] not in thumbnails]
+        listing.photos = photos or listing.photos
+        listing.detailed = True
+        return listing

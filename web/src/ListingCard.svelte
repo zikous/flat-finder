@@ -46,7 +46,15 @@
         onFeedback: (card: ResultCard, state: "saved" | "dismissed" | "none") => void;
     } = $props();
 
-    let photoFailed = $state(false);
+    // The card shows every photo of the listing, one at a time.
+    let index = $state(0);
+    let failed = $state<Record<number, boolean>>({});
+    let photoCount = $derived(card.photos.length);
+
+    function step(direction: number) {
+        index = (index + direction + photoCount) % photoCount;
+        new Image().src = card.photos[(index + direction + photoCount) % photoCount]; // load the next one ahead
+    }
     let label = $derived(`${card.address}, ${money(card.price_pcm)} a month`);
     let isNew = $derived(!!card.added && Date.now() - new Date(card.added).getTime() < 2 * 86_400_000);
 </script>
@@ -62,12 +70,24 @@
                 onOpen(card, event.currentTarget);
             }}
         >
-            {#if card.photo && !photoFailed}
-                <img class="photo" src={card.photo} alt="" loading="lazy" onerror={() => (photoFailed = true)} />
+            {#if card.photos[index] && !failed[index]}
+                <img
+                    class="photo"
+                    src={card.photos[index]}
+                    alt=""
+                    loading="lazy"
+                    onerror={() => (failed[index] = true)}
+                />
             {:else}
                 <div class="photo placeholder">No photo</div>
             {/if}
         </a>
+
+        {#if photoCount > 1}
+            <button class="photo-nav prev" aria-label="Previous photo of {label}" onclick={() => step(-1)}>‹</button>
+            <button class="photo-nav next" aria-label="Next photo of {label}" onclick={() => step(1)}>›</button>
+            <span class="photo-count num" aria-hidden="true">{index + 1} / {photoCount}</span>
+        {/if}
 
         {#if card.verdict !== "match"}
             <span class="badge overlay-left {card.verdict}">{verdictLabel[card.verdict]}</span>

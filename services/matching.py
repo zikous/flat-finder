@@ -12,6 +12,17 @@ from models import Criteria, Evidence, Listing, Qualitative, Verdict
 WEIGHTS = {"price": 35, "preferences": 30, "freshness": 15, "proximity": 20}
 DEFAULT_DISTANCE_SCALE_KM = 5.0  # how far "far" is when the renter gave no distance limit
 MAYBE_THRESHOLD = 50
+RENT_TOLERANCE = 0.05  # a rent up to 5% over budget is still shown (as a "maybe")
+DISTANCE_TOLERANCE = 0.10  # a distance up to 10% over the limit is still shown (as a "maybe")
+
+
+def over_budget(price: int, criteria: Criteria) -> bool:
+    return bool(criteria.max_rent and price > criteria.max_rent * (1 + RENT_TOLERANCE))
+
+
+def too_far(distance_km: float | None, criteria: Criteria) -> bool:
+    limit = criteria.max_distance_km
+    return bool(limit and distance_km is not None and distance_km > limit * (1 + DISTANCE_TOLERANCE))
 
 
 @dataclass
@@ -35,7 +46,7 @@ def hard_rejections(listing: Listing, criteria: Criteria) -> list[str]:
     if price is None:
         reasons.append("No rent listed")
     else:
-        if criteria.max_rent and price > criteria.max_rent:
+        if over_budget(price, criteria):
             reasons.append(f"£{price:,} is over the £{criteria.max_rent:,} budget")
         if criteria.min_rent and price < criteria.min_rent:
             reasons.append(f"£{price:,} is under the £{criteria.min_rent:,} minimum")
@@ -94,11 +105,8 @@ def _is_date(text: str) -> bool:
 
 def distance_rejection(position: Position, criteria: Criteria) -> str | None:
     """Reject on distance, if the renter set a limit and we could measure it."""
-    limit = criteria.max_distance_km
-    if not limit or position.distance_km is None:
-        return None
-    if position.distance_km > limit:
-        return f"{position.distance_km:.1f} km away, over your {limit:g} km limit"
+    if too_far(position.distance_km, criteria):
+        return f"{position.distance_km:.1f} km away, over your {criteria.max_distance_km:g} km limit"
     return None
 
 
@@ -140,7 +148,10 @@ def preference_score(criteria: Criteria, qualitative: Qualitative | None) -> flo
     if qualitative is None:
         return 50  # we could not check, so stay neutral
 
-    status_by_text = {item.preference.lower(): item.status for item in qualitative.evidence}
+    # If a preference has several answers, the photo counts over the description.
+    status_by_text: dict[str, str] = {}
+    for item in sorted(qualitative.evidence, key=lambda item: item.source == "photo"):
+        status_by_text[item.preference.lower()] = item.status
     earned = 0.0
     possible = 0.0
     for preference in criteria.preferences:
@@ -167,9 +178,9 @@ def evaluate(
 ) -> Verdict:
     """Combine filters and scores into match / maybe / reject with reasons."""
     rejections = hard_rejections(listing, criteria)
-    too_far = distance_rejection(position, criteria)
-    if too_far:
-        rejections.append(too_far)
+    far_reason = distance_rejection(position, criteria)
+    if far_reason:
+        rejections.append(far_reason)
     if qualitative:
         rejections += [f"Deal-breaker: {item}" for item in qualitative.deal_breakers_hit]
         rejections += [f"Missing must-have: {item}" for item in qualitative.must_haves_missing]
@@ -193,6 +204,13 @@ def evaluate(
             caveats.append("Address could not be located on the map")
     if position.approximate and criteria.max_distance_km:
         caveats.append("Distance is approximate (based on the area, not the exact address)")
+    stretched = False
+    if listing.price_pcm and criteria.max_rent and listing.price_pcm > criteria.max_rent:
+        caveats.append(f"£{listing.price_pcm - criteria.max_rent:,} over your budget, within tolerance")
+        stretched = True
+    if criteria.max_distance_km and position.distance_km and position.distance_km > criteria.max_distance_km:
+        caveats.append(f"{position.distance_km:.1f} km away, slightly over your {criteria.max_distance_km:g} km limit")
+        stretched = True
     if criteria.preferences and qualitative is None:
         caveats.append("Preferences not checked: the AI assistant was unavailable")
     evidence = qualitative.evidence if qualitative else []
@@ -212,7 +230,7 @@ def evaluate(
     elif score < MAYBE_THRESHOLD:
         verdict = "reject"
         reasons = [f"Scored {score:.0f}/100, below {MAYBE_THRESHOLD}"]
-    elif score >= threshold and not unconfirmed and not strict_unverified:
+    elif score >= threshold and not unconfirmed and not strict_unverified and not stretched:
         verdict = "match"
     else:
         verdict = "maybe"
@@ -231,6 +249,7 @@ def evaluate(
         headline=headline,
         risks=risks,
         evidence=evidence,
+        photo_notes=qualitative.photo_notes if qualitative else [],
         distance_km=round(position.distance_km, 2) if position.distance_km is not None else None,
         location_status=position.status,
     )

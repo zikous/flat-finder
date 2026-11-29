@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class Listing(BaseModel):
@@ -25,6 +25,7 @@ class Listing(BaseModel):
     description: str = ""
     features: list[str] = []
     photos: list[str] = []
+    detailed: bool = False  # the listing's own page was read, so description and photos are complete
     lat: float | None = None
     lon: float | None = None
     added: str | None = None  # ISO datetime the portal says it was listed
@@ -38,13 +39,27 @@ class Listing(BaseModel):
 class Evidence(BaseModel):
     preference: str
     status: Literal["met", "unmet", "unknown"]
-    quote: str = ""
+    quote: str = Field(
+        default="",
+        description="Text evidence: a word-for-word quote from the description. "
+        "Photo evidence: a short description of what is visible. Empty only when status is unknown.",
+    )
+    source: Literal["text", "photo"] = Field(
+        default="text", description="Where the evidence is: the description or a photo."
+    )
+    photo: int | None = Field(default=None, description="For photo evidence, the photo number (1 is the first).")
+
+
+class PhotoNote(BaseModel):
+    photo: int = Field(description="The photo number (1 is the first).")
+    note: str = Field(description="One short sentence: what the photo shows that matters to the renter's wishes.")
 
 
 class Qualitative(BaseModel):
     """Bounded Claude analysis of listing text."""
 
     evidence: list[Evidence] = []
+    photo_notes: list[PhotoNote] = []
     risks: list[str] = []
     deal_breakers_hit: list[str] = []
     must_haves_missing: list[str] = []
@@ -58,6 +73,7 @@ class Verdict(BaseModel):
     headline: str = ""
     risks: list[str] = []
     evidence: list[Evidence] = []
+    photo_notes: list[PhotoNote] = []
     distance_km: float | None = None
     location_status: Literal["ok", "unlocatable", "geocoder_down", "unset"] = "unset"
 

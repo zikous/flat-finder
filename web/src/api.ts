@@ -105,7 +105,7 @@ export interface ResultCard {
     area: string;
     price_pcm: number;
     bedrooms: number | null;
-    photo: string | null;
+    photos: string[]; // every photo of the listing, first one is the cover
     added: string | null;
     first_seen: string;
     verdict: "match" | "maybe" | "reject";
@@ -126,6 +126,13 @@ export interface Evidence {
     preference: string;
     status: "met" | "unmet" | "unknown";
     quote: string;
+    source: "text" | "photo"; // whether the evidence is in the description or a photo
+    photo: number | null; // for photo evidence, which photo (1 is the first)
+}
+
+export interface PhotoNote {
+    photo: number; // 1 is the first
+    note: string;
 }
 
 export interface Detail {
@@ -150,6 +157,7 @@ export interface Detail {
         reasons: string[];
         risks: string[];
         evidence: Evidence[];
+        photo_notes: PhotoNote[];
         distance_km: number | null;
         headline: string;
     };

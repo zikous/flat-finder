@@ -21,6 +21,11 @@ from .base import (
 )
 
 BASE = "https://www.onthemarket.com"
+FULL_SIZE = "1024x1024"  # the search page gives 480x320 thumbnails; the same photo exists in this size
+
+
+def full_size(url: str) -> str:
+    return re.sub(r"-\d+x\d+(\.\w+)$", rf"-{FULL_SIZE}\1", url)
 
 
 def redux_state(page_html: str) -> dict:
@@ -117,7 +122,7 @@ class OnTheMarket(Source):
             property_type=(raw.get("humanised-property-type") or "").lower() or None,
             furnishing=guess_furnishing(" ".join(features)),
             features=features,
-            photos=[image["default"] for image in (raw.get("images") or [])[:6] if image.get("default")],
+            photos=[full_size(image["default"]) for image in raw.get("images") or [] if image.get("default")],
             lat=location.get("lat"),
             lon=location.get("lon"),
             added=iso_days_ago(days) if days is not None else None,
@@ -141,4 +146,9 @@ class OnTheMarket(Source):
         elif available:
             listing.available = available.group(1).strip()
         listing.features = list(dict.fromkeys(listing.features + details))
+
+        # The search page shows only 5 photos; the listing page has them all.
+        photos = [f"{image['prefix']}-{FULL_SIZE}.jpg" for image in prop.get("images") or [] if image.get("prefix")]
+        listing.photos = photos or listing.photos
+        listing.detailed = True
         return listing
