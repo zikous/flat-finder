@@ -33,7 +33,7 @@ class SpareRoom(Source):
 
     def _search_url(self, slug: str | None, offset: int) -> str:
         path = "/flatshare/london" + (f"/{slug}" if slug else "")
-        # No rent or sort parameters: SpareRoom's robots.txt rules those out, so we filter ourselves.
+        # No rent or sort parameters: we filter by rent ourselves.
         return BASE + path + (f"?offset={offset}" if offset else "")
 
     async def scan(

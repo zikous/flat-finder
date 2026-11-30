@@ -87,7 +87,7 @@ class Geocoder:
 
     async def _postcode_lookup(self, endpoint: str, code: str, precision: str) -> GeoResult:
         try:
-            response = await self.postcodes.get(f"{POSTCODES_URL}/{endpoint}/{code}", respect_robots=False)
+            response = await self.postcodes.get(f"{POSTCODES_URL}/{endpoint}/{code}")
             data = response.json()["result"]
             return GeoResult("ok", data["latitude"], data["longitude"], precision)
         except Exception as error:
@@ -103,9 +103,7 @@ class Geocoder:
             "bounded": 1,
         }
         try:
-            response = await self.nominatim.get(
-                NOMINATIM_URL + "?" + str(httpx.QueryParams(params)), respect_robots=False
-            )
+            response = await self.nominatim.get(NOMINATIM_URL + "?" + str(httpx.QueryParams(params)))
             matches = response.json()
         except Exception as error:
             return self._failure(error)
@@ -128,9 +126,7 @@ class Geocoder:
 
         hints = AreaHints(found.lat, found.lon)
         try:
-            nearest = await self.postcodes.get(
-                f"{POSTCODES_URL}/postcodes?lon={found.lon}&lat={found.lat}&limit=1", respect_robots=False
-            )
+            nearest = await self.postcodes.get(f"{POSTCODES_URL}/postcodes?lon={found.lon}&lat={found.lat}&limit=1")
             top = (nearest.json().get("result") or [None])[0]
             if top:
                 hints.outcode = top["outcode"]
@@ -145,7 +141,6 @@ class Geocoder:
                 around = await self.postcodes.get(
                     f"{POSTCODES_URL}/outcodes?lon={found.lon}&lat={found.lat}"
                     f"&radius={int(min(radius_km, 25) * 1000)}&limit=10",
-                    respect_robots=False,
                 )
                 hints.nearby_outcodes = [item["outcode"] for item in around.json().get("result") or []]
             except Exception:

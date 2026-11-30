@@ -51,7 +51,7 @@ class OnTheMarket(Source):
     name = "onthemarket"
 
     def _search_url(self, slug: str, page: int) -> str:
-        # OnTheMarket's robots.txt forbids price, radius and sort parameters, and only allows `page`.
+        # Only the `page` parameter is used; price and radius are filtered by us.
         # So we fetch the plain area listing and apply price, bedrooms and distance ourselves.
         url = f"{BASE}/to-rent/property/{slug}/"
         return url + (f"?page={page}" if page > 1 else "")

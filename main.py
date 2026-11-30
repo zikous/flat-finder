@@ -78,8 +78,8 @@ async def only_this_computer(request: Request, call_next):
         return JSONResponse({"detail": "Cross-origin request refused"}, status_code=403)
 
     response = await call_next(request)
-    if request.url.path.startswith("/api/"):
-        response.headers["Cache-Control"] = "no-store"  # never show stale status or results
+    if not request.url.path.startswith("/assets/"):
+        response.headers["Cache-Control"] = "no-store"  # never show stale status, results or an old page
     return response
 
 
