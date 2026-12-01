@@ -209,17 +209,34 @@
                     <h1 title={search.name}>{search.name}</h1>
                     {#if search.summary}<p class="small muted" title={search.summary}>{search.summary}</p>{/if}
                 </div>
-                <button class="btn" onclick={() => (editing = true)}>Edit search</button>
+                <button
+                    class="btn edit-search-trigger"
+                    aria-label="Edit search"
+                    title="Edit search"
+                    onclick={() => (editing = true)}
+                >
+                    <svg
+                        width="18"
+                        height="18"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.7"
+                        aria-hidden="true"
+                    >
+                        <path d="m4 16-1 5 5-1L20 8l-4-4zM13 7l4 4" />
+                    </svg>
+                </button>
+                <HuntBar
+                    {search}
+                    {job}
+                    {toast}
+                    onWatchChange={(watch) => {
+                        if (search) search = { ...search, watch };
+                    }}
+                    onStarted={(started) => (job = started)}
+                />
             </header>
-            <HuntBar
-                {search}
-                {job}
-                {toast}
-                onWatchChange={(watch) => {
-                    if (search) search = { ...search, watch };
-                }}
-                onStarted={(started) => (job = started)}
-            />
             <div class="map-view">
                 <MapView
                     homes={cards}

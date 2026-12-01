@@ -1,5 +1,7 @@
 <script lang="ts">
-    import { money, PORTALS, VERDICTS, type Card } from "./api";
+    import { money, VERDICTS, type Card } from "./api";
+
+    import ListingActions from "./ListingActions.svelte";
 
     let {
         card,
@@ -46,8 +48,7 @@
         </span>
         <span class="title">{card.title || card.address}</span>
         <span class="small muted">
-            {card.address}{card.bedrooms != null ? ` · ${card.bedrooms} bed` : ""} · {PORTALS[card.portal] ??
-                card.portal}
+            {card.address}{card.bedrooms != null ? ` · ${card.bedrooms} bed` : ""}
         </span>
         <span class="headline small">{card.headline}</span>
         {#each card.travel as line}<span class="small">{line}</span>{/each}
@@ -56,17 +57,5 @@
         {#if card.removed}<span class="pill alert small">No longer listed</span>{/if}
     </button>
 
-    <div class="actions">
-        <button
-            class="chip"
-            aria-pressed={card.state === "saved"}
-            onclick={() => onFeedback(card.state === "saved" ? "none" : "saved")}
-        >
-            {card.state === "saved" ? "Saved" : "Save"}
-        </button>
-        <button class="chip" onclick={() => onFeedback("dismissed")}>Not for me</button>
-        <a class="chip" href={card.url} target="_blank" rel="noopener noreferrer">
-            On {PORTALS[card.portal] ?? "portal"}
-        </a>
-    </div>
+    <ListingActions saved={card.state === "saved"} portal={card.portal} url={card.url} {onFeedback} />
 </article>

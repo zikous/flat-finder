@@ -79,7 +79,6 @@
 <section class="hunt-bar" aria-live="polite">
     <div class="row hunt-controls">
         {#if running}
-            <strong class="hunt-stage">{STAGES[progress.stage ?? "areas"]}…</strong>
             <button class="btn" onclick={() => api.cancelHunt(search.id)}>Stop</button>
         {:else}
             <button class="btn primary" onclick={start} disabled={!search.ready}>

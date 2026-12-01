@@ -2,7 +2,8 @@
     import { fly } from "svelte/transition";
     import { prefersReducedMotion } from "svelte/motion";
     import { onMount, tick } from "svelte";
-    import { api, errorMessage, money, PORTALS, VERDICTS, type Judgement, type ListingDetail } from "./api";
+    import { api, errorMessage, money, VERDICTS, type Judgement, type ListingDetail } from "./api";
+    import ListingActions from "./ListingActions.svelte";
     import { on } from "./live";
 
     let {
@@ -172,23 +173,15 @@
                             <dd>{listing.available}</dd>
                         </div>{/if}
                 </dl>
-                <div class="row wrap">
-                    <button
-                        class="btn"
-                        onclick={async () => {
-                            if (!detail) return;
-                            const state = detail.feedback.state === "saved" ? "none" : "saved";
-                            await onFeedback(listingKey, state);
-                            detail.feedback.state = state;
-                        }}
-                    >
-                        {detail.feedback.state === "saved" ? "Saved" : "Save"}
-                    </button>
-                    <button class="btn quiet" onclick={() => onFeedback(listingKey, "dismissed")}> Not for me </button>
-                    <a class="btn quiet" href={listing.url} target="_blank" rel="noopener noreferrer">
-                        Open on {PORTALS[listing.portal] ?? "the portal"}
-                    </a>
-                </div>
+                <ListingActions
+                    saved={detail.feedback.state === "saved"}
+                    portal={listing.portal}
+                    url={listing.url}
+                    onFeedback={async (state) => {
+                        await onFeedback(listingKey, state);
+                        if (detail) detail.feedback.state = state;
+                    }}
+                />
             </section>
             <div class="gallery" bind:this={gallery}>
                 {#if photos.length}

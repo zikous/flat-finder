@@ -511,11 +511,11 @@ details.panel[open] summary {
     min-height: 0;
     min-width: 0;
     display: grid;
-    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
     gap: var(--space-2);
 }
-.listing-column {
-    grid-template-rows: auto minmax(0, 1fr);
+.map-column {
+    container-type: inline-size;
 }
 .listing-filters {
     display: grid;
@@ -530,9 +530,6 @@ details.panel[open] summary {
     overflow: hidden;
     white-space: nowrap;
 }
-.hunt-stage {
-    flex: 1;
-}
 .watch-frequency {
     display: grid;
     gap: var(--space-2);
@@ -544,7 +541,23 @@ details.panel[open] summary {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
-    gap: var(--space-3);
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-2);
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    row-gap: var(--space-1);
+}
+.results-head .hunt-bar {
+    grid-column: 1 / -1;
+}
+@container (min-width: 560px) {
+    .results-head {
+        grid-template-columns: auto minmax(0, 1fr) auto auto;
+    }
+    .results-head .hunt-bar {
+        grid-column: auto;
+    }
 }
 .results-head h1 {
     font-size: var(--text-lg);
@@ -553,8 +566,10 @@ details.panel[open] summary {
     text-overflow: ellipsis;
 }
 .results-head .btn {
+    padding-inline: var(--space-3);
     min-height: 44px;
 }
+.edit-search-trigger,
 .results-back {
     width: 44px;
     justify-content: center;
@@ -638,10 +653,6 @@ details.panel[open] summary {
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
-    padding: var(--space-3) var(--space-4);
-    background: var(--paper);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
 }
 .progressbar {
     height: 6px;
@@ -863,13 +874,34 @@ details.panel[open] summary {
 .result-card .body > .row {
     flex-wrap: wrap;
 }
-.result-card .actions {
+.listing-actions {
     grid-column: 1 / -1;
     display: flex;
     gap: var(--space-2);
     flex-wrap: wrap;
     border-top: 1px solid var(--line);
     padding-top: var(--space-2);
+}
+.listing-actions .btn {
+    padding: var(--space-1) var(--space-2);
+    min-height: 36px;
+}
+.listing-actions .btn[aria-pressed="true"] {
+    background: var(--green-tint);
+    color: var(--green-dark);
+}
+.listing-actions .portal-action {
+    margin-left: auto;
+    color: var(--green);
+}
+.listing-actions svg {
+    width: 18px;
+    height: 18px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
 }
 .badge {
     display: inline-block;
@@ -1190,9 +1222,6 @@ details summary {
     }
     .results-head h1 {
         font-size: var(--text-base);
-    }
-    .hunt-bar {
-        padding: var(--space-1) var(--space-2);
     }
     .hunt-controls .btn {
         padding-inline: var(--space-2);
