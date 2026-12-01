@@ -533,7 +533,11 @@ details.panel[open] summary {
 .hunt-stage {
     flex: 1;
 }
-.hunt-info {
+.watch-frequency {
+    display: grid;
+    gap: var(--space-2);
+}
+.watch-trigger {
     margin-left: auto;
 }
 .results-head {
@@ -898,20 +902,29 @@ details.panel[open] summary {
     z-index: 40;
     background: rgb(38 40 43 / 0.35);
 }
-.drawer {
+.edit-modal {
     position: fixed;
     z-index: 41;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    width: min(760px, 100vw);
-    overflow: auto;
-    background: var(--paper);
-    box-shadow: var(--shadow);
-    padding: var(--space-4) var(--space-5) var(--space-6);
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: min(700px, calc(100vw - 2rem));
+    max-height: min(84dvh, 840px);
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
+    background: var(--paper);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+}
+.edit-modal .drawer-head {
+    padding: var(--space-3) var(--space-4);
+    border-bottom: 1px solid var(--line);
+}
+.edit-modal-body {
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: var(--space-4);
 }
 .sheet {
     overflow: auto;

@@ -1,17 +1,19 @@
 <script lang="ts">
     import { Popover } from "bits-ui";
-    import { api, errorMessage, type Job, type Search } from "./api";
+    import { api, errorMessage, type Job, type Search, type Watch } from "./api";
 
     let {
         search,
         job,
         toast,
         onStarted,
+        onWatchChange,
     }: {
         search: Search;
         job: Job | null;
         toast: (text: string, kind?: "info" | "good" | "bad") => void;
         onStarted: (job: Job) => void;
+        onWatchChange: (watch: Watch | null) => void;
     } = $props();
 
     let running = $derived(job?.status === "running" || job?.status === "queued");
@@ -31,7 +33,7 @@
         done: "Finishing",
     };
     const INTERVALS = [
-        { label: "Not watched", minutes: 0 },
+        { label: "Off", minutes: 0 },
         { label: "Every 30 min", minutes: 30 },
         { label: "Every hour", minutes: 60 },
         { label: "Every 3 hours", minutes: 180 },
@@ -46,13 +48,22 @@
         }
     }
 
-    async function setWatch(minutes: number) {
+    let savingWatch = $state(false);
+    async function setWatch(select: HTMLSelectElement) {
+        const minutes = Number(select.value);
+        savingWatch = true;
         try {
-            if (minutes) await api.watch(search.id, minutes);
-            else await api.unwatch(search.id);
-            toast(minutes ? "Watching: you'll get alerts for new matches and price drops" : "Stopped watching");
+            if (minutes) onWatchChange(await api.watch(search.id, minutes));
+            else {
+                await api.unwatch(search.id);
+                onWatchChange(null);
+            }
+            toast(minutes ? "Automatic checks enabled" : "Automatic checks turned off");
         } catch (error) {
+            select.value = String(search.watch?.interval_minutes ?? 0);
             toast(errorMessage(error), "bad");
+        } finally {
+            savingWatch = false;
         }
     }
 
@@ -74,22 +85,9 @@
             <button class="btn primary" onclick={start} disabled={!search.ready}>
                 {job ? "Hunt again" : "Hunt now"}
             </button>
-            <label class="inline small">
-                <span class="sr-only">Watch</span>
-                <select
-                    aria-label="Watch"
-                    value={search.watch?.interval_minutes ?? 0}
-                    onchange={(e) => setWatch(Number(e.currentTarget.value))}
-                    disabled={!search.ready}
-                >
-                    {#each INTERVALS as option}<option value={option.minutes}>{option.label}</option>{/each}
-                </select>
-            </label>
         {/if}
         <Popover.Root>
-            <Popover.Trigger class="btn quiet hunt-info" aria-label="Hunt details" title="Hunt details">
-                Details
-            </Popover.Trigger>
+            <Popover.Trigger class="btn quiet" aria-label="Hunt details" title="Hunt details">Details</Popover.Trigger>
             <Popover.Portal>
                 <Popover.Content class="popover stack" align="end" sideOffset={6}>
                     <h3>Hunt details</h3>
@@ -143,6 +141,25 @@
                             </div>
                         {/if}
                     {/if}
+                </Popover.Content>
+            </Popover.Portal>
+        </Popover.Root>
+        <Popover.Root>
+            <Popover.Trigger class="btn watch-trigger" aria-label="Watch settings">
+                {search.watch ? "Watching" : "Watch"} <span aria-hidden="true">▾</span>
+            </Popover.Trigger>
+            <Popover.Portal>
+                <Popover.Content class="popover stack" align="end" sideOffset={6}>
+                    <label class="watch-frequency">
+                        Automatic checks
+                        <select
+                            value={search.watch?.interval_minutes ?? 0}
+                            onchange={(e) => setWatch(e.currentTarget)}
+                            disabled={savingWatch || !search.ready}
+                        >
+                            {#each INTERVALS as option}<option value={option.minutes}>{option.label}</option>{/each}
+                        </select>
+                    </label>
                 </Popover.Content>
             </Popover.Portal>
         </Popover.Root>

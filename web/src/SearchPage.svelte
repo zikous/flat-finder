@@ -116,7 +116,7 @@
     $effect(() => {
         show;
         sort;
-        if (!edit && step === "results") loadResults();
+        if (step === "results") loadResults();
     });
 
     async function removeSearch() {
@@ -175,21 +175,6 @@
 
 {#if !search}
     <p class="page muted">Loading…</p>
-{:else if edit}
-    <div class="page narrow stack">
-        <a class="btn compact" href="#/">← All searches</a>
-        <h1>Edit {search.name}</h1>
-        <WishlistForm
-            {search}
-            onChange={(next) => {
-                updated(next);
-                location.hash = `#/search/${id}`;
-                toast("Search details saved", "good");
-            }}
-            {toast}
-        />
-        <div><button class="btn quiet danger" onclick={removeSearch}>Delete search</button></div>
-    </div>
 {:else if step === "describe"}
     <div class="page narrow stack">
         <a class="btn compact" href="#/">← All searches</a>
@@ -226,7 +211,15 @@
                 </div>
                 <button class="btn" onclick={() => (editing = true)}>Edit search</button>
             </header>
-            <HuntBar {search} {job} {toast} onStarted={(started) => (job = started)} />
+            <HuntBar
+                {search}
+                {job}
+                {toast}
+                onWatchChange={(watch) => {
+                    if (search) search = { ...search, watch };
+                }}
+                onStarted={(started) => (job = started)}
+            />
             <div class="map-view">
                 <MapView
                     homes={cards}
@@ -304,11 +297,19 @@
             </div>
         </section>
     </div>
+{/if}
 
-    <Dialog.Root bind:open={editing}>
+{#if search}
+    <Dialog.Root
+        open={edit || editing}
+        onOpenChange={(value) => {
+            editing = value;
+            if (!value && edit) location.hash = "#/";
+        }}
+    >
         <Dialog.Portal>
             <Dialog.Overlay class="overlay" />
-            <Dialog.Content class="drawer">
+            <Dialog.Content class="edit-modal">
                 <div class="drawer-head row between">
                     <Dialog.Title class="drawer-title">Edit search</Dialog.Title>
                     <Dialog.Close class="btn quiet">Close</Dialog.Close>
@@ -316,10 +317,25 @@
                 <Dialog.Description class="sr-only">
                     Change what you are looking for, then hunt again.
                 </Dialog.Description>
-                {@render review(search)}
-                <button class="btn primary big" onclick={hunt} disabled={!search.ready || hunting}>
-                    Hunt again with these changes
-                </button>
+                <div class="edit-modal-body stack">
+                    {#if edit}
+                        <WishlistForm
+                            {search}
+                            onChange={(next) => {
+                                updated(next);
+                                location.hash = `#/search/${id}`;
+                                toast("Search details saved", "good");
+                            }}
+                            {toast}
+                        />
+                        <div><button class="btn quiet danger" onclick={removeSearch}>Delete search</button></div>
+                    {:else}
+                        {@render review(search)}
+                        <button class="btn primary big" onclick={hunt} disabled={!search.ready || hunting}>
+                            Hunt again with these changes
+                        </button>
+                    {/if}
+                </div>
             </Dialog.Content>
         </Dialog.Portal>
     </Dialog.Root>
