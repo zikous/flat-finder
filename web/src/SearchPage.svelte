@@ -1,7 +1,7 @@
 <script lang="ts">
     // A search, in three steps: describe the home, check what was understood, then see the homes found.
     import { Dialog } from "bits-ui";
-    import { onMount } from "svelte";
+    import { onMount, tick } from "svelte";
     import { api, errorMessage, type Card, type Job, type Search, type Verdict } from "./api";
     import { on } from "./live";
     import Describe from "./Describe.svelte";
@@ -46,6 +46,18 @@
             toast(errorMessage(error), "bad");
             location.hash = "#/";
         }
+    }
+
+    let returnFocus: HTMLElement | null = null;
+    function openListing(key: string) {
+        if (!open && document.activeElement instanceof HTMLElement) returnFocus = document.activeElement;
+        open = key;
+    }
+
+    async function closeListing() {
+        open = null;
+        await tick();
+        returnFocus?.focus({ preventScroll: true });
     }
 
     let filterChosen = false;
@@ -194,80 +206,16 @@
     </div>
 {:else}
     <div class="results-page">
-        <header class="results-head">
-            <div class="row between wrap">
-                <a class="btn compact" href="#/">← All searches</a>
+        <section class="map-column" aria-label="Search and map">
+            <header class="results-head">
+                <a class="btn results-back" href="#/" aria-label="All searches" title="All searches">←</a>
+                <div class="search-heading">
+                    <h1 title={search.name}>{search.name}</h1>
+                    {#if search.summary}<p class="small muted" title={search.summary}>{search.summary}</p>{/if}
+                </div>
                 <button class="btn" onclick={() => (editing = true)}>Edit search</button>
-            </div>
-            <div>
-                <h1>{search.name}</h1>
-                {#if search.summary}<p class="small muted clamp">{search.summary}</p>{/if}
-            </div>
-        </header>
-
-        <HuntBar {search} {job} {toast} onStarted={(started) => (job = started)} />
-
-        <div class="toolbar row between wrap">
-            <div class="tabs" role="tablist">
-                {#each [["match", "Matches"], ["maybe", "Maybe"], ["reject", "Refused"]] as [verdict, label]}
-                    <button
-                        role="tab"
-                        aria-selected={show === verdict}
-                        onclick={() => selectFilter(verdict as Verdict)}
-                    >
-                        {label} <span class="num">{counts[verdict as Verdict]}</span>
-                    </button>
-                {/each}
-                <button role="tab" aria-selected={show === "saved"} onclick={() => selectFilter("saved")}>
-                    Saved
-                </button>
-            </div>
-            <div class="row">
-                <select bind:value={sort} aria-label="Sort">
-                    <option value="score">Best first</option>
-                    <option value="price">Cheapest first</option>
-                    <option value="newest">Newest first</option>
-                </select>
-            </div>
-        </div>
-
-        {#if show === "reject"}
-            <p class="small muted">
-                Homes that didn't fit, each with the reason. Useful to see what your limits rule out.
-            </p>
-        {/if}
-
-        <div class="results-body">
-            {#if open}
-                {#key open}<ListingDrawer
-                        searchId={id}
-                        listingKey={open}
-                        onClose={() => (open = null)}
-                        onFeedback={feedback}
-                        {toast}
-                    />{/key}
-            {/if}
-            <div class="cards" hidden={!!open}>
-                {#if cards.length === 0}
-                    <div class="empty small">
-                        {#if hunting}
-                            Homes appear here as they are checked. The first ones usually take under a minute.
-                        {:else if show === "saved"}
-                            Nothing saved yet. Press “Save” on a home you like.
-                        {:else}
-                            Nothing here. Try another tab, or edit the search to loosen it.
-                        {/if}
-                    </div>
-                {/if}
-                {#each cards as card (card.key)}
-                    <ResultCard
-                        {card}
-                        selected={open === card.key}
-                        onOpen={() => (open = card.key)}
-                        onFeedback={(state) => feedback(card.key, state)}
-                    />
-                {/each}
-            </div>
+            </header>
+            <HuntBar {search} {job} {toast} onStarted={(started) => (job = started)} />
             <div class="map-view">
                 <MapView
                     homes={cards}
@@ -275,10 +223,75 @@
                     zones={search.draft.zones}
                     selected={open}
                     fitKey={show}
-                    onSelect={(key) => (open = key)}
+                    onSelect={openListing}
                 />
             </div>
-        </div>
+        </section>
+
+        <section class="listing-column" aria-label="Homes">
+            <header class="listing-filters">
+                <div class="row between">
+                    <h2>Listings</h2>
+                    <select bind:value={sort} aria-label="Sort">
+                        <option value="score">Best first</option>
+                        <option value="price">Cheapest first</option>
+                        <option value="newest">Newest first</option>
+                    </select>
+                </div>
+                <div class="tabs" role="tablist">
+                    {#each [["match", "Matches"], ["maybe", "Maybe"], ["reject", "Refused"]] as [verdict, label]}
+                        <button
+                            role="tab"
+                            aria-selected={show === verdict}
+                            onclick={() => selectFilter(verdict as Verdict)}
+                        >
+                            {label} <span class="num">{counts[verdict as Verdict]}</span>
+                        </button>
+                    {/each}
+                    <button role="tab" aria-selected={show === "saved"} onclick={() => selectFilter("saved")}>
+                        Saved
+                    </button>
+                </div>
+            </header>
+            <div class="results-body">
+                {#if open}
+                    {#key open}<ListingDrawer
+                            searchId={id}
+                            listingKey={open}
+                            onClose={closeListing}
+                            onFeedback={feedback}
+                            {toast}
+                        />{/key}
+                {/if}
+                <div class="cards" hidden={!!open}>
+                    {#if show === "reject"}
+                        <p class="small muted">
+                            Homes that didn't fit, each with the reason. Useful to see what your limits rule out.
+                        </p>
+                    {/if}
+
+                    {#if cards.length === 0}
+                        <div class="empty small">
+                            {#if hunting}
+                                Homes appear here as they are checked. The first ones usually take under a minute.
+                            {:else if show === "saved"}
+                                Nothing saved yet. Press “Save” on a home you like.
+                            {:else}
+                                Nothing here. Try another tab, or edit the search to loosen it.
+                            {/if}
+                        </div>
+                    {/if}
+                    {#each cards as card (card.key)}
+                        <ResultCard
+                            {card}
+                            selected={open === card.key}
+                            onOpen={() => openListing(card.key)}
+                            onFeedback={(state) => feedback(card.key, state)}
+                        />
+                    {/each}
+                </div>
+            </div>
+        </section>
     </div>
 
     <Dialog.Root bind:open={editing}>

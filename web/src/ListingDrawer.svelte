@@ -1,6 +1,8 @@
 <script lang="ts">
+    import { fly } from "svelte/transition";
+    import { prefersReducedMotion } from "svelte/motion";
     import { onMount } from "svelte";
-    import { api, errorMessage, money, PORTALS, type Judgement, type ListingDetail } from "./api";
+    import { api, errorMessage, money, PORTALS, VERDICTS, type Judgement, type ListingDetail } from "./api";
     import { on } from "./live";
 
     let {
@@ -18,6 +20,8 @@
     } = $props();
 
     let active = true;
+    let backButton: HTMLButtonElement;
+    let gallery = $state<HTMLDivElement>();
     let detail = $state<ListingDetail | null>(null);
     let photo = $state(0);
     let note = $state("");
@@ -38,6 +42,7 @@
     }
 
     onMount(() => {
+        backButton.focus({ preventScroll: true });
         load();
         const stop = on("hunt.listing", (event) => {
             if (event.search_id === searchId && event.card.key === listingKey) load();
@@ -94,15 +99,22 @@
         toast("Note saved: it helps the assistant learn what you like");
     }
 
-    const showPhoto = (judgement: Judgement) => judgement.photo && (photo = judgement.photo - 1);
+    function showPhoto(judgement: Judgement) {
+        if (!judgement.photo || judgement.photo > photos.length) return;
+        photo = judgement.photo - 1;
+        gallery?.scrollIntoView({ block: "nearest" });
+    }
 </script>
 
 <svelte:window onkeydown={keys} />
 
-<section class="sheet" aria-label="Listing details">
+<section
+    class="sheet"
+    aria-label="Listing details"
+    transition:fly={{ x: 40, duration: prefersReducedMotion.current ? 0 : 160 }}
+>
     <div class="drawer-head stack">
-        <button class="btn compact" onclick={onClose}>← Back to listings</button>
-        <h2>{detail ? detail.listing.title || detail.listing.address : "Listing"}</h2>
+        <button bind:this={backButton} class="btn compact" onclick={onClose}>← Back to listings</button>
     </div>
     {#if !detail}
         <p class="muted">Loading…</p>
@@ -110,7 +122,51 @@
         {@const listing = detail.listing}
         {@const appraisal = detail.appraisal}
         <div class="sheet-body">
-            <div class="gallery">
+            <section class="listing-overview">
+                <h2>{listing.title || listing.address}</h2>
+                <p class="muted">{listing.address}{listing.place.district ? ` · ${listing.place.district}` : ""}</p>
+                <p class="listing-rent">{money(listing.rent_pcm)} <span class="small muted">/ month</span></p>
+                <dl class="home-facts">
+                    {#if listing.bedrooms != null}<div>
+                            <dt>Bedrooms</dt>
+                            <dd>{listing.bedrooms}</dd>
+                        </div>{/if}
+                    {#if listing.bathrooms != null}<div>
+                            <dt>Bathrooms</dt>
+                            <dd>{listing.bathrooms}</dd>
+                        </div>{/if}
+                    {#if listing.size_sqft}<div>
+                            <dt>Floor area</dt>
+                            <dd>{listing.size_sqft.toLocaleString("en-GB")} sq ft</dd>
+                        </div>{/if}
+                    {#if listing.furnishing}<div>
+                            <dt>Furnishing</dt>
+                            <dd>{listing.furnishing}</dd>
+                        </div>{/if}
+                    {#if listing.available}<div>
+                            <dt>Available</dt>
+                            <dd>{listing.available}</dd>
+                        </div>{/if}
+                </dl>
+                <div class="row wrap">
+                    <button
+                        class="btn"
+                        onclick={async () => {
+                            if (!detail) return;
+                            const state = detail.feedback.state === "saved" ? "none" : "saved";
+                            await onFeedback(listingKey, state);
+                            detail.feedback.state = state;
+                        }}
+                    >
+                        {detail.feedback.state === "saved" ? "Saved" : "Save"}
+                    </button>
+                    <button class="btn quiet" onclick={() => onFeedback(listingKey, "dismissed")}> Not for me </button>
+                    <a class="btn quiet" href={listing.url} target="_blank" rel="noopener noreferrer">
+                        Open on {PORTALS[listing.portal] ?? "the portal"}
+                    </a>
+                </div>
+            </section>
+            <div class="gallery" bind:this={gallery}>
                 {#if photos.length}
                     <div class="hero">
                         <img src={photos[photo].url} alt={`Photo ${photo + 1}`} />
@@ -157,105 +213,92 @@
             </div>
 
             <div class="sheet-info">
-                <div class="facts row wrap">
-                    <span class="badge {appraisal.verdict}">
-                        {appraisal.verdict} · {Math.round(appraisal.score)}/100
-                    </span>
-                    <strong class="num">{money(listing.rent_pcm)} a month</strong>
-                    {#if listing.bedrooms != null}<span>{listing.bedrooms} bed</span>{/if}
-                    {#if listing.bathrooms}<span>{listing.bathrooms} bath</span>{/if}
-                    {#if listing.size_sqft}<span>{listing.size_sqft.toLocaleString("en-GB")} sq ft</span>{/if}
-                    {#if listing.furnishing}<span>{listing.furnishing}</span>{/if}
-                    {#if listing.available}<span>Available {listing.available}</span>{/if}
-                    <span class="muted">
-                        {listing.address}{listing.place.district ? ` · ${listing.place.district}` : ""}
-                    </span>
-                </div>
-
-                <p class="headline">{appraisal.headline}</p>
-                {#if appraisal.caveats.length}
-                    <ul class="caveats small">
-                        {#each appraisal.caveats as caveat}<li>{caveat}</li>{/each}
-                    </ul>
-                {/if}
-                {#if !appraisal.complete && appraisal.verdict !== "reject"}
-                    <button class="btn" onclick={checkNow} disabled={checking}>Check this one fully now</button>
-                {/if}
-
-                <div class="parts">
-                    {#each appraisal.parts as part}
-                        <div
-                            class="part"
-                            title={`counts for ${Math.round(part.weight)}%, ${Math.round(part.confidence * 100)}% sure`}
-                        >
-                            <span class="small">{PART[part.group] ?? part.group}</span>
-                            <div class="bar"><div style="width: {part.value}%"></div></div>
-                            <span class="small num">{Math.round(part.value)}</span>
-                        </div>
-                    {/each}
-                </div>
-
-                {#each groups as group}
-                    <h3>{group.title}</h3>
-                    <ul class="judgements">
-                        {#each group.items as judgement (judgement.criterion)}
-                            <li class={judgement.outcome}>
-                                <span class="mark" aria-label={judgement.outcome}>
-                                    {ICON[judgement.outcome]}
-                                </span>
-                                <div>
-                                    <strong>{judgement.label}</strong>
-                                    <span class="small"> {judgement.reason}</span>
-                                    {#if judgement.evidence}
-                                        <p class="small evidence">
-                                            {#if judgement.photo}
-                                                <button class="btn compact" onclick={() => showPhoto(judgement)}>
-                                                    {judgement.evidence}
-                                                </button>
-                                            {:else}“{judgement.evidence}”{/if}
-                                            {#if judgement.confidence < 0.7 && judgement.confidence > 0}<span
-                                                    class="muted"
-                                                >
-                                                    (not sure)
-                                                </span>{/if}
-                                        </p>
-                                    {/if}
+                <section class="appraisal-summary">
+                    <div class="row between wrap">
+                        <h3>Search fit</h3>
+                        <span class="badge {appraisal.verdict}">
+                            {VERDICTS[appraisal.verdict]} · {Math.round(appraisal.score)}/100
+                        </span>
+                    </div>
+                    <p class="headline">{appraisal.headline}</p>
+                    {#if appraisal.caveats.length}
+                        <ul class="caveats small">
+                            {#each appraisal.caveats as caveat}<li>{caveat}</li>{/each}
+                        </ul>
+                    {/if}
+                    {#if !appraisal.complete && appraisal.verdict !== "reject"}
+                        <button class="btn" onclick={checkNow} disabled={checking}>Check this one fully now</button>
+                    {/if}
+                </section>
+                {#if appraisal.parts.length}
+                    <details>
+                        <summary>Score breakdown</summary>
+                        <div class="parts">
+                            {#each appraisal.parts as part}
+                                <div
+                                    class="part"
+                                    title={`counts for ${Math.round(part.weight)}%, ${Math.round(part.confidence * 100)}% sure`}
+                                >
+                                    <span class="small">{PART[part.group] ?? part.group}</span>
+                                    <div class="bar"><div style="width: {part.value}%"></div></div>
+                                    <span class="small num">{Math.round(part.value)}</span>
                                 </div>
-                            </li>
-                        {/each}
-                    </ul>
+                            {/each}
+                        </div>
+                    </details>{/if}
+                {#each groups as group}
+                    <section class="assessment-group">
+                        <h3>{group.title}</h3>
+                        <ul class="judgements">
+                            {#each group.items as judgement (judgement.criterion)}
+                                <li class={judgement.outcome}>
+                                    <span class="mark" aria-label={judgement.outcome}>
+                                        {ICON[judgement.outcome]}
+                                    </span>
+                                    <div>
+                                        <strong>{judgement.label}</strong>
+                                        <p class="small muted">{judgement.reason}</p>
+                                        {#if judgement.evidence}
+                                            <p class="small evidence">
+                                                {#if judgement.photo}
+                                                    <button class="btn compact" onclick={() => showPhoto(judgement)}>
+                                                        {judgement.evidence}
+                                                    </button>
+                                                {:else}“{judgement.evidence}”{/if}
+                                                {#if judgement.confidence < 0.7 && judgement.confidence > 0}<span
+                                                        class="muted"
+                                                    >
+                                                        (not sure)
+                                                    </span>{/if}
+                                            </p>
+                                        {/if}
+                                    </div>
+                                </li>
+                            {/each}
+                        </ul>
+                    </section>
                 {/each}
 
                 {#if appraisal.risks.length}
-                    <h3>Worth checking</h3>
-                    <ul class="small">
-                        {#each appraisal.risks as risk}<li>{risk}</li>{/each}
-                    </ul>
+                    <section class="assessment-group">
+                        <h3>Worth checking</h3>
+                        <ul class="small">
+                            {#each appraisal.risks as risk}<li>{risk}</li>{/each}
+                        </ul>
+                    </section>
                 {/if}
 
-                <h3>Your note</h3>
-                <textarea
-                    rows="2"
-                    bind:value={note}
-                    placeholder="What you think of it. It helps the assistant learn your taste."></textarea>
-                <div class="row wrap">
-                    <button class="btn" onclick={saveNote}>Save note</button>
-                    <button
-                        class="btn"
-                        onclick={async () => {
-                            if (!detail) return;
-                            const state = detail.feedback.state === "saved" ? "none" : "saved";
-                            await onFeedback(listingKey, state);
-                            detail.feedback.state = state;
-                        }}
-                    >
-                        {detail.feedback.state === "saved" ? "Saved" : "Save"}
-                    </button>
-                    <button class="btn quiet" onclick={() => onFeedback(listingKey, "dismissed")}> Not for me </button>
-                    <a class="btn quiet" href={listing.url} target="_blank" rel="noopener noreferrer">
-                        Open on {PORTALS[listing.portal] ?? "the portal"}
-                    </a>
-                </div>
+                <section class="note-section">
+                    <h3><label for="listing-note">Your note</label></h3>
+                    <textarea
+                        id="listing-note"
+                        rows="2"
+                        bind:value={note}
+                        placeholder="What you think of it. It helps the assistant learn your taste."></textarea>
+                    <div class="row wrap">
+                        <button class="btn" onclick={saveNote}>Save note</button>
+                    </div>
+                </section>
 
                 <details>
                     <summary>Description</summary>

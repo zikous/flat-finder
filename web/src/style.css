@@ -478,26 +478,64 @@ details.panel[open] summary {
 
 /* ---- Search page: results ---- */
 .results-page {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    height: calc(100vh - var(--topbar));
-    padding: var(--space-4) var(--space-5) 0;
+    display: grid;
+    grid-template-columns: minmax(0, 0.95fr) minmax(0, 1fr);
+    gap: var(--space-5);
+    height: calc(100dvh - var(--topbar));
+    padding: var(--space-4);
+}
+.map-column,
+.listing-column {
+    min-height: 0;
+    min-width: 0;
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    gap: var(--space-2);
+}
+.listing-column {
+    grid-template-rows: auto minmax(0, 1fr);
+}
+.listing-filters {
+    display: grid;
+    gap: var(--space-2);
+    border-bottom: 1px solid var(--line);
+}
+.search-heading {
+    min-width: 0;
+}
+.search-heading p {
+    text-overflow: ellipsis;
+    overflow: hidden;
+    white-space: nowrap;
+}
+.hunt-stage {
+    flex: 1;
+}
+.hunt-info {
+    margin-left: auto;
 }
 .results-head {
     display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
     gap: var(--space-3);
 }
-.results-head h1,
+.results-head h1 {
+    font-size: var(--text-lg);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.results-head .btn {
+    min-height: 44px;
+}
+.results-back {
+    width: 44px;
+    justify-content: center;
+    font-size: 1.25rem;
+}
 .page h1 {
     overflow-wrap: anywhere;
-}
-.clamp {
-    display: -webkit-box;
-    -webkit-line-clamp: 1;
-    line-clamp: 1;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
 }
 .panel {
     background: var(--paper);
@@ -619,12 +657,18 @@ details.panel[open] summary {
     border-bottom-color: var(--green);
 }
 .results-body {
-    flex: 1;
+    position: relative;
     min-height: 0;
-    display: grid;
-    gap: var(--space-4);
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    padding-bottom: var(--space-4);
+    min-width: 0;
+    overflow: hidden;
+}
+.results-body > .cards,
+.results-body > .sheet {
+    position: absolute;
+    inset: 0;
+}
+.results-body > .sheet {
+    z-index: 1;
 }
 .cards[hidden] {
     display: none;
@@ -632,7 +676,7 @@ details.panel[open] summary {
 .cards {
     overflow: auto;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    grid-template-columns: minmax(0, 1fr);
     grid-auto-rows: max-content; /* rows keep the cards' own height and the list scrolls */
     gap: var(--space-3);
     align-content: start;
@@ -696,14 +740,14 @@ details.panel[open] summary {
 
 /* ---- Result cards ---- */
 .result-card {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: clamp(92px, 24%, 160px) minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-3);
+    padding: var(--space-3);
     background: var(--paper);
     border: 1px solid var(--line);
     border-radius: var(--radius);
-    overflow: hidden;
-}
-.result-card {
     transition:
         box-shadow 0.15s,
         transform 0.15s;
@@ -724,7 +768,9 @@ details.panel[open] summary {
 }
 .photo {
     position: relative;
-    aspect-ratio: 3 / 2;
+    aspect-ratio: 4 / 3;
+    border-radius: var(--radius);
+    overflow: hidden;
     background: var(--line);
 }
 .photo img {
@@ -769,8 +815,9 @@ details.panel[open] summary {
 .result-card .body {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
-    padding: var(--space-3);
+    gap: var(--space-2);
+    padding: 0;
+    overflow-wrap: anywhere;
     text-align: left;
     font: inherit;
     color: inherit;
@@ -787,11 +834,16 @@ details.panel[open] summary {
 .result-card.reject .headline {
     color: var(--red);
 }
+.result-card .body > .row {
+    flex-wrap: wrap;
+}
 .result-card .actions {
+    grid-column: 1 / -1;
     display: flex;
     gap: var(--space-2);
     flex-wrap: wrap;
-    padding: 0 var(--space-3) var(--space-3);
+    border-top: 1px solid var(--line);
+    padding-top: var(--space-2);
 }
 .badge {
     display: inline-block;
@@ -858,12 +910,48 @@ details.panel[open] summary {
 .page > .wishlist > .row:first-child {
     top: var(--topbar);
 }
+.sheet-body,
+.sheet-info,
+.listing-overview,
+.assessment-group,
+.appraisal-summary,
+.note-section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+}
 .sheet-body {
     padding: var(--space-4);
+    gap: var(--space-5);
 }
-.sheet-info {
+.sheet h3,
+.sheet details summary {
+    margin: 0;
+}
+.sheet-info > * + * {
+    border-top: 1px solid var(--line);
+    padding-top: var(--space-4);
+}
+.sheet details[open] summary {
+    margin-bottom: var(--space-3);
+}
+.listing-rent {
+    font-weight: 700;
+    font-size: var(--text-lg);
+}
+.home-facts {
     display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(94px, 1fr));
     gap: var(--space-3);
+    margin: 0;
+}
+.home-facts dt {
+    font-size: var(--text-sm);
+    color: var(--ink-soft);
+}
+.home-facts dd {
+    margin: 0;
+    font-weight: 500;
 }
 .drawer-title {
     font-size: var(--text-lg);
@@ -874,7 +962,7 @@ details.panel[open] summary {
     background: #111;
     border-radius: var(--radius);
     overflow: hidden;
-    aspect-ratio: 4 / 3;
+    height: clamp(135px, 24dvh, 220px);
 }
 .gallery .hero img {
     width: 100%;
@@ -895,8 +983,8 @@ details.panel[open] summary {
 }
 .thumb {
     flex: none;
-    width: 84px;
-    height: 60px;
+    width: 56px;
+    height: 40px;
     padding: 0;
     border: 2px solid transparent;
     border-radius: 4px;
@@ -1056,26 +1144,34 @@ details summary {
     padding-block: var(--space-2);
     border-top: 1px solid var(--line);
 }
-.results-page {
-    height: calc(100dvh - var(--topbar));
-}
-.results-body .map-wrap {
+.map-view .map-wrap {
     min-height: 0;
 }
 @media (max-width: 720px) {
     .results-page {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(220px, 0.8fr) minmax(240px, 1.2fr);
+        gap: var(--space-3);
         padding: var(--space-2);
-        gap: var(--space-2);
     }
-    .results-body {
-        grid-template-columns: minmax(0, 1fr);
-        grid-template-rows: minmax(100px, 2fr) minmax(120px, 3fr);
-        gap: var(--space-2);
+    .results-head,
+    .map-column {
+        gap: var(--space-1);
     }
-    .map-view {
-        grid-row: 1;
+    .results-head h1 {
+        font-size: var(--text-base);
     }
-    .cards {
-        grid-template-columns: minmax(0, 1fr);
+    .hunt-bar {
+        padding: var(--space-1) var(--space-2);
+    }
+    .hunt-controls .btn {
+        padding-inline: var(--space-2);
+    }
+    .tabs {
+        overflow-x: auto;
+    }
+    .tabs button {
+        white-space: nowrap;
+        padding-inline: var(--space-2);
     }
 }
