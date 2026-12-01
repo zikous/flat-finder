@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { onMount } from "svelte";
+    import { onMount, tick } from "svelte";
     import { api, errorMessage, type Search } from "./api";
     import { on } from "./live";
 
@@ -7,6 +7,9 @@
 
     let searches = $state<Search[] | null>(null);
     let renaming = $state<number | null>(null);
+    let saving = $state(false);
+    let nameInput = $state<HTMLInputElement>();
+    let pencil: HTMLButtonElement;
     let newName = $state("");
 
     async function load() {
@@ -28,18 +31,35 @@
         location.hash = `#/search/${search.id}`;
     }
 
-    async function rename(search: Search) {
-        renaming = null;
-        if (newName.trim() && newName !== search.name) {
-            await api.changeSearch(search.id, { name: newName.trim() });
-            await load();
-        }
+    async function startRename(search: Search, trigger: HTMLButtonElement) {
+        pencil = trigger;
+        newName = search.name;
+        renaming = search.id;
+        await tick();
+        nameInput?.select();
     }
 
-    async function remove(search: Search) {
-        if (!confirm(`Delete “${search.name}” and its results?`)) return;
-        await api.deleteSearch(search.id);
-        await load();
+    async function finishRename() {
+        renaming = null;
+        await tick();
+        pencil.focus();
+    }
+
+    async function rename(search: Search) {
+        const name = newName.trim();
+        if (!name || saving) return;
+        saving = true;
+        try {
+            if (name !== search.name) {
+                const updated = await api.changeSearch(search.id, { name });
+                searches = searches?.map((item) => (item.id === search.id ? updated : item)) ?? null;
+            }
+            saving = false;
+            await finishRename();
+        } catch (error) {
+            toast(errorMessage(error), "bad");
+            saving = false;
+        }
     }
 
     function lastHunt(search: Search): string {
@@ -74,17 +94,44 @@
             {#each searches as search (search.id)}
                 <li class="search-card">
                     <div class="grow">
-                        {#if renaming === search.id}
-                            <input
-                                class="rename"
-                                bind:value={newName}
-                                onblur={() => rename(search)}
-                                onkeydown={(e) => e.key === "Enter" && rename(search)}
-                                aria-label="Search name"
-                            />
-                        {:else}
-                            <a class="title" href={`#/search/${search.id}`}>{search.name}</a>
-                        {/if}
+                        <div class="row search-name">
+                            <a class="title" hidden={renaming === search.id} href={`#/search/${search.id}`}>
+                                {search.name}
+                            </a>
+                            <button
+                                class="rename-pencil"
+                                hidden={renaming === search.id}
+                                disabled={saving}
+                                aria-label={`Rename ${search.name}`}
+                                title="Rename search"
+                                onclick={(event) => startRename(search, event.currentTarget)}
+                            >
+                                ✎
+                            </button>
+                            {#if renaming === search.id}
+                                <form
+                                    class="row wrap"
+                                    onsubmit={(e) => {
+                                        e.preventDefault();
+                                        rename(search);
+                                    }}
+                                >
+                                    <input
+                                        bind:this={nameInput}
+                                        bind:value={newName}
+                                        disabled={saving}
+                                        aria-label="Search name"
+                                        onkeydown={(e) => {
+                                            if (e.key === "Escape") finishRename();
+                                        }}
+                                    />
+                                    <button class="btn" disabled={saving || !newName.trim()}>Save</button>
+                                    <button type="button" class="btn quiet" disabled={saving} onclick={finishRename}>
+                                        Cancel
+                                    </button>
+                                </form>
+                            {/if}
+                        </div>
                         {#if search.summary}<p class="muted small">{search.summary}</p>{/if}
                         <p class="small">
                             <span class="pill match">{search.counts.match} matches</span>
@@ -99,16 +146,6 @@
                     <div class="row wrap">
                         <a class="btn" href={`#/search/${search.id}`}>Open</a>
                         <a class="btn" href={`#/search/${search.id}/edit`}>Edit</a>
-                        <button
-                            class="btn quiet"
-                            onclick={() => {
-                                renaming = search.id;
-                                newName = search.name;
-                            }}
-                        >
-                            Rename
-                        </button>
-                        <button class="btn quiet danger" onclick={() => remove(search)}>Delete</button>
                     </div>
                 </li>
             {/each}

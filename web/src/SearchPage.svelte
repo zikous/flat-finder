@@ -119,6 +119,16 @@
         if (!edit && step === "results") loadResults();
     });
 
+    async function removeSearch() {
+        if (!search || !confirm(`Delete “${search.name}” and its results?`)) return;
+        try {
+            await api.deleteSearch(id);
+            location.hash = "#/";
+        } catch (error) {
+            toast(errorMessage(error), "bad");
+        }
+    }
+
     async function hunt() {
         try {
             job = await api.startHunt(id);
@@ -178,6 +188,7 @@
             }}
             {toast}
         />
+        <div><button class="btn quiet danger" onclick={removeSearch}>Delete search</button></div>
     </div>
 {:else if step === "describe"}
     <div class="page narrow stack">
