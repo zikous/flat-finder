@@ -249,6 +249,13 @@
             </div>
 
             <div class="sheet-info">
+                <details open>
+                    <summary>Description</summary>
+                    <p class="description">{listing.description || "No description."}</p>
+                    {#if listing.features.length}<ul class="small">
+                            {#each listing.features as feature}<li>{feature}</li>{/each}
+                        </ul>{/if}
+                </details>
                 <section class="appraisal-summary">
                     <div class="row between wrap">
                         <h3>Search fit</h3>
@@ -336,13 +343,6 @@
                     </div>
                 </section>
 
-                <details>
-                    <summary>Description</summary>
-                    <p class="description">{listing.description || "No description."}</p>
-                    {#if listing.features.length}<ul class="small">
-                            {#each listing.features as feature}<li>{feature}</li>{/each}
-                        </ul>{/if}
-                </details>
                 {#if detail.price_history.length > 1}
                     <details>
                         <summary>Price history</summary>
