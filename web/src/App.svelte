@@ -7,7 +7,7 @@
     import Home from "./Home.svelte";
     import SearchPage from "./SearchPage.svelte";
 
-    type Route = { page: "home" } | { page: "search"; id: number; edit: boolean };
+    type Route = { page: "home" } | { page: "search"; id: number };
     type Toast = { id: number; text: string; kind: "info" | "good" | "bad"; href?: string };
 
     let route = $state<Route>(parse(location.hash));
@@ -16,8 +16,8 @@
     let nextToast = 1;
 
     function parse(hash: string): Route {
-        const match = hash.match(/^#\/search\/(\d+)(\/edit)?\/?$/);
-        return match ? { page: "search", id: Number(match[1]), edit: Boolean(match[2]) } : { page: "home" };
+        const match = hash.match(/^#\/search\/(\d+)\/?/);
+        return match ? { page: "search", id: Number(match[1]) } : { page: "home" };
     }
 
     function toast(text: string, kind: Toast["kind"] = "info", href?: string) {
@@ -77,7 +77,7 @@
 <main>
     {#if route.page === "search"}
         {#key route.id}
-            <SearchPage id={route.id} edit={route.edit} {toast} />
+            <SearchPage id={route.id} {toast} />
         {/key}
     {:else}
         <Home {toast} />

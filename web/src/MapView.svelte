@@ -7,11 +7,13 @@
     import { TerraDrawMapLibreGLAdapter } from "terra-draw-maplibre-gl-adapter";
     import { onDestroy, onMount } from "svelte";
     import type { Card, Destination, Zone } from "./api";
+    import { circle } from "./shapes";
 
     let {
         homes,
         destinations,
         zones,
+        reach = {},
         selected = null,
         drawing = null,
         fitKey = "",
@@ -21,6 +23,7 @@
         homes: Card[]; // the cards of the list being shown; those with a known position become markers
         destinations: Destination[];
         zones: Zone[];
+        reach?: Record<string, number | GeoJSON.Geometry>; // per place: its reach area, or km for a rough circle
         selected?: string | null;
         drawing?: { avoid: boolean; shape: "polygon" | "circle" } | null;
         fitKey?: string; // when it changes (another tab), the map frames the new homes again
@@ -29,6 +32,11 @@
     } = $props();
 
     let placed = $derived(homes.filter((home) => home.point));
+    // The legend only names what is on the map right now.
+    let shownVerdicts = $derived(
+        (["match", "maybe", "reject"] as const).filter((v) => placed.some((h) => h.verdict === v)),
+    );
+    const LABELS = { match: "Match", maybe: "Maybe", reject: "Refused" };
 
     const STYLE = "https://tiles.openfreemap.org/styles/positron";
     const COLOURS = { match: "#1f5d46", maybe: "#b07a1e", reject: "#9b2f2a" };
@@ -38,6 +46,8 @@
     let draw: TerraDraw | null = null;
     let ready = $state(false);
     let framed = false;
+    let firstFrame = true; // the very first framing is instant; every later move glides
+    const GLIDE = 700;
     let placeMarkers: maplibregl.Marker[] = [];
 
     maplibregl.setWorkerUrl(workerUrl); // served by Vite like any other asset
@@ -58,7 +68,10 @@
                 id: "zones-fill",
                 type: "fill",
                 source: "zones",
-                paint: { "fill-color": ["case", ["get", "avoid"], "#9b2f2a", "#1f5d46"], "fill-opacity": 0.1 },
+                paint: {
+                    "fill-color": ["case", ["get", "avoid"], "#9b2f2a", "#1f5d46"],
+                    "fill-opacity": 0.16,
+                },
             });
             map!.addLayer({
                 id: "zones-line",
@@ -66,8 +79,8 @@
                 source: "zones",
                 paint: {
                     "line-color": ["case", ["get", "avoid"], "#9b2f2a", "#1f5d46"],
-                    "line-width": 2,
-                    "line-dasharray": [2, 1],
+                    "line-opacity": 0.7,
+                    "line-width": 1.5,
                 },
             });
 
@@ -167,16 +180,26 @@
     }
 
     function zonesData(): GeoJSON.FeatureCollection {
-        return {
-            type: "FeatureCollection",
-            features: zones
-                .filter((zone) => zone.geometry)
-                .map((zone) => ({
-                    type: "Feature",
-                    geometry: zone.geometry!,
-                    properties: { avoid: zone.avoid, label: zone.label },
-                })),
-        };
+        const drawn: GeoJSON.Feature[] = zones
+            .filter((zone) => zone.geometry)
+            .map((zone) => ({
+                type: "Feature",
+                geometry: zone.geometry!,
+                properties: { avoid: zone.avoid, reach: false, label: zone.label },
+            }));
+        // A place's circle is the search area only when no drawn area replaces it (as the hunt does).
+        const areaDrawn = zones.some((zone) => zone.geometry && !zone.avoid);
+        const circles: GeoJSON.Feature[] = destinations
+            .filter((place) => !areaDrawn && place.point && reach[place.id])
+            .map((place) => ({
+                type: "Feature",
+                geometry:
+                    typeof reach[place.id] === "number"
+                        ? circle(place.point!, reach[place.id] as number)
+                        : (reach[place.id] as GeoJSON.Geometry),
+                properties: { avoid: false, reach: true, label: place.label },
+            }));
+        return { type: "FeatureCollection", features: [...circles, ...drawn] };
     }
 
     // Keep the map's data in step with the page.
@@ -206,6 +229,20 @@
     // Start or stop drawing when the page asks.
     $effect(() => {
         if (!ready || !draw) return;
+        if (drawing) {
+            // Draw in the colour of what is being drawn: green for an area you want, red for one to avoid.
+            const colour = drawing.avoid ? "#9b2f2a" : "#1f5d46";
+            draw.setModeStyles(drawing.shape, {
+                fillColor: colour,
+                fillOpacity: 0.12,
+                outlineColor: colour,
+                outlineWidth: 2,
+                closingPointColor: colour,
+                closingPointOutlineColor: "#ffffff",
+                closingPointWidth: 6,
+                closingPointOutlineWidth: 2,
+            });
+        }
         draw.setMode(drawing ? drawing.shape : "static");
     });
 
@@ -213,15 +250,32 @@
     $effect(() => {
         if (!ready || !map || !selected) return;
         const home = placed.find((p) => p.key === selected);
-        if (home) map.easeTo({ center: [home.point!.lon, home.point!.lat], zoom: Math.max(map.getZoom(), 13) });
+        if (home) {
+            const center: [number, number] = [home.point!.lon, home.point!.lat];
+            map.easeTo({ center, zoom: Math.max(map.getZoom(), 14), duration: GLIDE });
+        }
     });
 
+    /** Add every [lon, lat] found in nested GeoJSON coordinates (polygons, multipolygons) to `bounds`. */
+    function extendWith(bounds: maplibregl.LngLatBounds, coordinates: unknown) {
+        if (!Array.isArray(coordinates)) return;
+        if (typeof coordinates[0] === "number") bounds.extend(coordinates as [number, number]);
+        else coordinates.forEach((inner) => extendWith(bounds, inner));
+    }
+
     function frame() {
+        // Frame the homes being shown; with none yet, frame the search area (places, circles, drawn areas).
         const bounds = new maplibregl.LngLatBounds();
-        destinations.forEach((place) => place.point && bounds.extend([place.point.lon, place.point.lat]));
-        placed.forEach((home) => bounds.extend([home.point!.lon, home.point!.lat]));
+        if (placed.length) {
+            placed.forEach((home) => bounds.extend([home.point!.lon, home.point!.lat]));
+        } else {
+            for (const feature of zonesData().features)
+                extendWith(bounds, (feature.geometry as GeoJSON.Polygon).coordinates);
+            destinations.forEach((place) => place.point && bounds.extend([place.point.lon, place.point.lat]));
+        }
         if (bounds.isEmpty()) return;
-        map!.fitBounds(bounds, { padding: 60, maxZoom: 13, duration: 0 });
+        map!.fitBounds(bounds, { padding: 60, maxZoom: 15, duration: firstFrame ? 0 : GLIDE });
+        firstFrame = false;
         framed = placed.length > 0;
     }
 </script>
@@ -234,9 +288,11 @@
             finish.
         </div>
     {/if}
-    <div class="map-legend small">
-        <span><i style="background: {COLOURS.match}"></i>Match</span>
-        <span><i style="background: {COLOURS.maybe}"></i>Maybe</span>
-        <span><i style="background: {COLOURS.reject}"></i>Refused</span>
-    </div>
+    {#if shownVerdicts.length}
+        <div class="map-legend small">
+            {#each shownVerdicts as verdict}
+                <span><i style="background: {COLOURS[verdict]}"></i>{LABELS[verdict]}</span>
+            {/each}
+        </div>
+    {/if}
 </div>

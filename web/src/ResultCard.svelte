@@ -16,26 +16,32 @@
     } = $props();
 
     let index = $state(0);
-    let failed = $state(false);
+    let broken = $state(new Set<string>()); // photos that fail to load are skipped
+    let photos = $derived(card.photos.filter((url) => !broken.has(url)));
+    let shown = $derived(Math.min(index, Math.max(photos.length - 1, 0)));
     const step = (by: number, event: Event) => {
         event.stopPropagation();
-        index = (index + by + card.photos.length) % card.photos.length;
-        failed = false;
+        index = (shown + by + photos.length) % photos.length;
     };
 </script>
 
 <article class="result-card {card.verdict}" class:selected class:removed={card.removed}>
     <!-- The photo opens the home too; the arrows only change the photo. -->
     <div class="photo" role="button" tabindex="-1" onclick={onOpen} onkeydown={(e) => e.key === "Enter" && onOpen()}>
-        {#if card.photos.length && !failed}
-            <img src={card.photos[index]} alt="" loading="lazy" onerror={() => (failed = true)} />
+        {#if photos.length}
+            <img
+                src={photos[shown]}
+                alt=""
+                loading="lazy"
+                onerror={() => (broken = new Set([...broken, photos[shown]]))}
+            />
         {:else}
             <div class="no-photo small muted">No photo</div>
         {/if}
-        {#if card.photos.length > 1}
+        {#if photos.length > 1}
             <button class="photo-nav prev" aria-label="Previous photo" onclick={(e) => step(-1, e)}>‹</button>
             <button class="photo-nav next" aria-label="Next photo" onclick={(e) => step(1, e)}>›</button>
-            <span class="photo-count small">{index + 1}/{card.photos.length}</span>
+            <span class="photo-count small">{shown + 1}/{photos.length}</span>
         {/if}
     </div>
 

@@ -14,7 +14,7 @@ from core.wishlist.criteria import WishCheck
 from core.wishlist.wishlist import Wish
 from infra.assistant import Assistant
 
-VERSION = "reading-1"  # change when the prompt changes, so cached readings are redone
+VERSION = "reading-2"  # change when the prompt changes, so cached readings are redone
 
 INSTRUCTION = "\n".join(
     [
@@ -32,7 +32,8 @@ INSTRUCTION = "\n".join(
         "  show it. Floorplans are labelled; use them for size and layout.",
         "",
         "Also give:",
-        "- photo_notes: for each photo that shows something that matters to these wishes, one short sentence.",
+        "- photo_notes: one short sentence for EVERY photo, by its number: what it shows (which room, light,",
+        "  condition, view, finish) and anything in it that matters to these wishes.",
         "- condition: new / modern / dated / poor / unknown, from the photos, with the photo that shows it best.",
         "- size_sqft: total floor area if a floorplan or the text states it, else null.",
         "- risks: concrete concerns (fees, short let, ground floor, damp or dated rooms, vague address,",

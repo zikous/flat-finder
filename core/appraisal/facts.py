@@ -111,7 +111,7 @@ class Learner:
                 sheet.known[fact] = await self.travel.trip(place.point, destination.point, destination.mode)
                 self.counts["trips"] += 1
         elif kind == "wish":
-            reading = await self._reading(sheet)
+            reading = await self.read(sheet)
             for wish in self.wishes:
                 sheet.known[f"wish:{wish.id}"] = reading.check(wish.id) if reading else None
         else:
@@ -150,9 +150,8 @@ class Learner:
 
     # --- what the assistant reads --------------------------------------------------------------------------------
 
-    async def _reading(self, sheet: FactSheet) -> Reading | None:
-        if not self.wishes:
-            return None
+    async def read(self, sheet: FactSheet) -> Reading | None:
+        """The assistant's reading of the listing's text and photos (cached; spends one reading of the budget)."""
         await sheet.learn("details")
         listing = sheet.listing
         basis = self.reader.basis(self.wishes, self.taste)

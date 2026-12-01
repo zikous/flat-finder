@@ -45,6 +45,15 @@ class Destination(BaseModel):
     max_minutes: int | None = Field(default=None, description="Door-to-door travel time limit")
     mode: Mode = "transit"
     tolerance_pct: float = 10
+    reach: dict | None = Field(default=None, description="Leave unset; the area reachable in time (GeoJSON)")
+    reach_basis: str | None = Field(default=None, description="Leave unset")
+
+    def reach_key(self) -> str | None:
+        """What the reach area depends on; when this changes, the area is worked out again."""
+        if self.point is None or not (self.max_minutes or self.max_km):
+            return None
+        where = f"{self.point.lat:.5f},{self.point.lon:.5f}"
+        return f"v2|{where}|{self.max_minutes}|{self.max_km}|{self.mode}|{self.tolerance_pct}"  # v2: smoothed areas
 
 
 class Zone(BaseModel):
@@ -54,6 +63,8 @@ class Zone(BaseModel):
     label: str
     geometry: dict | None = Field(default=None, description="Leave unset; filled in from the map")
     avoid: bool = False
+    point: Point | None = Field(default=None, description="Leave unset; where the area was found")
+    radius_km: float | None = Field(default=None, description="Only for 'within N km of' an area; else unset")
 
 
 class Wish(BaseModel):
@@ -86,9 +97,10 @@ class Wishlist(BaseModel):
         """Stable ids, no duplicates: run after the assistant or the renter changes it."""
         seen = set()
         for wish in self.wishes:
-            wish.id = wish.id or slug(wish.text)
+            base = wish.id or slug(wish.text)
+            wish.id, number = base, 2
             while wish.id in seen:
-                wish.id += "-2"
+                wish.id, number = f"{base}-{number}", number + 1
             seen.add(wish.id)
         return self
 

@@ -16,7 +16,7 @@ from core.market.onthemarket import OnTheMarket
 from core.market.rightmove import Rightmove
 from core.market.spareroom import SpareRoom
 from core.places.geo import Geo
-from core.places.travel import Travel
+from core.places.travel import Travel, circle
 from core.wishlist.interview import Interview, apply_answer, describe_changes, keep_known_places, open_questions
 from core.wishlist.search import NotFound, Search, Searches
 from core.wishlist.wishlist import Wishlist
@@ -103,6 +103,8 @@ class Finder:
         latest = self.jobs.latest(f"hunt:{search.id}")
         return {
             **search.model_dump(),
+            # What is still missing, worked out fresh: the form marks these fields.
+            "questions": [q.model_dump() for q in open_questions(search.draft, search.questions)],
             "ready": search.ready,
             "counts": self.appraisals.counts(search.id),
             "watch": self.watcher.get(search.id),
@@ -120,8 +122,9 @@ class Finder:
         search.brief, search.summary = brief, reading.summary
         search.draft = await self._placed(keep_known_places(reading.wishlist, before))
         search.questions = open_questions(search.draft, reading.questions)
-        if search.name == "New search" and search.draft.destinations:
-            search.name = self._name_for(search.draft)
+        if search.name == "New search":
+            has_place = search.draft.destinations or search.draft.zones
+            search.name = self._name_for(search.draft) if has_place else brief.strip()[:48]
         return {**self._overview(self.searches.save(search), {}), "changes": describe_changes(before, search.draft)}
 
     async def answer_questions(self, search_id: int, answers: dict[str, str], note: str = "") -> dict:
@@ -160,9 +163,25 @@ class Finder:
             if destination.point is None:
                 found = await self.geo.locate(destination.query)
                 destination.point = found.point if found else None
+            # The real area reachable in time (worked out again only when the place or its limit changes).
+            key = destination.reach_key()
+            if key is None:
+                destination.reach = destination.reach_basis = None
+            elif key != destination.reach_basis:
+                stretch = 1 + destination.tolerance_pct / 100
+                if destination.max_minutes:
+                    minutes = destination.max_minutes * stretch
+                    destination.reach = await self.travel.reach(destination.point, minutes, destination.mode)
+                else:
+                    destination.reach = circle(destination.point, destination.max_km * stretch)
+                destination.reach_basis = key if destination.reach else None
         for zone in wishlist.zones:
-            if zone.geometry is None:
-                zone.geometry = await self.geo.outline(zone.label)
+            if zone.geometry is None and zone.radius_km and zone.point:
+                zone.geometry = circle(zone.point, zone.radius_km)
+            elif zone.geometry is None:
+                zone.geometry = await self.geo.area(zone.label)
+                found = await self.geo.locate(zone.label)
+                zone.point = zone.point or (found.point if found else None)
         return wishlist
 
     @staticmethod
@@ -170,6 +189,15 @@ class Finder:
         place = wishlist.destinations[0].label if wishlist.destinations else wishlist.zones[0].label
         budget = f" · up to £{wishlist.budget.max:,}" if wishlist.budget.max else ""
         return f"{place}{budget}"
+
+    async def find_area(self, query: str) -> dict:
+        """The real shape of a named area (a neighbourhood, a borough, a town), to search in or to avoid."""
+        geometry = await self.geo.area(query)
+        if geometry is None:
+            raise NotFound(f"Couldn't find the area “{query}”")
+        found = await self.geo.locate(query)
+        point = found.point.model_dump() if found else None
+        return {"label": query.split(",")[0].strip(), "geometry": geometry, "point": point}
 
     async def suggest_place(self, query: str) -> list[dict]:
         """Places matching what the renter is typing, for the place picker."""

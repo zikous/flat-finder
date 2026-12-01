@@ -18,8 +18,10 @@ DEFAULTS = {
     "postcodes": (20, 1, 6),
     "photon": (2, 1, 2),
     "nominatim": (1, 1.1, 1),  # Nominatim's usage policy: at most one request a second
+    "ons": (5, 1, 2),
     "transit": (2, 1, 2),  # Transitous is a free community service: keep it gentle
-    "assistant": (100, 1, 3),  # only the number at once matters here
+    "assistant": (100, 1, 3),  # hunts' readings; only the number at once matters here
+    "assistant-now": (100, 1, 2),  # what the renter is waiting for on the screen (reading a brief)
 }
 
 

@@ -19,12 +19,6 @@
     let running = $derived(job?.status === "running" || job?.status === "queued");
     let progress = $derived(job?.progress ?? {});
     let portals = $derived(Object.entries(progress.portals ?? {}));
-    let checked = $derived(progress.checked);
-    let share = $derived(
-        checked && checked.seen
-            ? Math.round(((checked.finished + checked.rejected + checked.skipped) / checked.seen) * 100)
-            : 0,
-    );
 
     const STAGES = {
         areas: "Finding the areas to search",
@@ -79,10 +73,15 @@
 <section class="hunt-bar" aria-live="polite">
     <div class="row hunt-controls">
         {#if running}
+            <span class="hunt-status small">
+                <span class="spinner"></span>
+                {STAGES[progress.stage ?? "areas"]}…
+                {#if progress.checked?.seen}<span class="muted">{progress.checked.seen} found</span>{/if}
+            </span>
             <button class="btn" onclick={() => api.cancelHunt(search.id)}>Stop</button>
         {:else}
             <button class="btn primary" onclick={start} disabled={!search.ready}>
-                {job ? "Hunt again" : "Hunt now"}
+                {job ? "Search again" : "Find homes"}
             </button>
         {/if}
         <Popover.Root>
@@ -163,9 +162,4 @@
             </Popover.Portal>
         </Popover.Root>
     </div>
-    {#if running}
-        <div class="progressbar" class:indeterminate={progress.stage !== "checking"}>
-            <div style="width: {progress.stage === 'checking' ? share : 100}%"></div>
-        </div>
-    {/if}
 </section>

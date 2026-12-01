@@ -1,16 +1,11 @@
 <script lang="ts">
-    import { onMount, tick } from "svelte";
+    import { onMount } from "svelte";
     import { api, errorMessage, type Search } from "./api";
     import { on } from "./live";
 
     let { toast }: { toast: (text: string, kind?: "info" | "good" | "bad") => void } = $props();
 
     let searches = $state<Search[] | null>(null);
-    let renaming = $state<number | null>(null);
-    let saving = $state(false);
-    let nameInput = $state<HTMLInputElement>();
-    let pencil: HTMLButtonElement;
-    let newName = $state("");
 
     async function load() {
         try {
@@ -26,45 +21,50 @@
         return () => stops.forEach((stop) => stop());
     });
 
+    async function remove(search: Search) {
+        if (!confirm(`Delete “${search.name}” and its results?`)) return;
+        try {
+            await api.deleteSearch(search.id);
+            searches = searches?.filter((item) => item.id !== search.id) ?? null;
+            toast(`Deleted “${search.name}”`);
+        } catch (error) {
+            toast(errorMessage(error), "bad");
+        }
+    }
+
+    let prompt = $state("");
+    let reading = $state<Record<number, string>>({}); // searches the assistant is still filling: id -> request
+
+    // A request becomes a new search at once; the assistant fills it in the background. The box clears, so the
+    // next request can be sent straight away. Each search then waits for the renter to check and confirm it.
+    async function send() {
+        const request = prompt.trim();
+        if (!request) return;
+        prompt = "";
+        try {
+            const created = await api.createSearch();
+            reading[created.id] = request;
+            searches = [created, ...(searches ?? [])];
+            const filled = await api.readBrief(created.id, request);
+            searches = searches?.map((item) => (item.id === filled.id ? filled : item)) ?? null;
+        } catch (error) {
+            toast(errorMessage(error), "bad");
+            await load();
+        } finally {
+            for (const [id, text] of Object.entries(reading)) if (text === request) delete reading[Number(id)];
+        }
+    }
+
+    const needed = (search: Search) => search.questions.filter((question) => question.blocking).length;
+
     async function create() {
         const search = await api.createSearch();
         location.hash = `#/search/${search.id}`;
     }
 
-    async function startRename(search: Search, trigger: HTMLButtonElement) {
-        pencil = trigger;
-        newName = search.name;
-        renaming = search.id;
-        await tick();
-        nameInput?.select();
-    }
-
-    async function finishRename() {
-        renaming = null;
-        await tick();
-        pencil.focus();
-    }
-
-    async function rename(search: Search) {
-        const name = newName.trim();
-        if (!name || saving) return;
-        saving = true;
-        try {
-            if (name !== search.name) {
-                const updated = await api.changeSearch(search.id, { name });
-                searches = searches?.map((item) => (item.id === search.id ? updated : item)) ?? null;
-            }
-            saving = false;
-            await finishRename();
-        } catch (error) {
-            toast(errorMessage(error), "bad");
-            saving = false;
-        }
-    }
-
     function lastHunt(search: Search): string {
         const job = search.hunt;
-        if (!job) return search.ready ? "Not hunted yet" : "Needs a few answers before it can hunt";
+        if (!job) return "";
         if (job.status === "running" || job.status === "queued") return "Hunting now…";
         if (job.status === "failed") return "Last hunt failed";
         const when = job.finished_at
@@ -75,79 +75,67 @@
 </script>
 
 <div class="page narrow stack">
-    <div class="home-heading">
-        <h1>Your searches</h1>
-        <button class="btn primary" onclick={create}>New search</button>
-        <p class="muted">
-            Describe a home in your own words. Flat Finder searches the portals and checks every listing for you.
-        </p>
-    </div>
+    <form
+        class="express"
+        onsubmit={(event) => {
+            event.preventDefault();
+            send();
+        }}
+    >
+        <h1>What home are you looking for?</h1>
+        <textarea
+            rows="3"
+            bind:value={prompt}
+            placeholder="e.g. Up to £2,000 a month, 1 bedroom, under 30 minutes by public transport to King's Cross, with a balcony"
+            aria-label="Describe the home you want"
+            onkeydown={(event) => {
+                if (event.key === "Enter" && !event.shiftKey) {
+                    event.preventDefault();
+                    send();
+                }
+            }}></textarea>
+        <div class="row between wrap">
+            <button class="btn primary" disabled={!prompt.trim()}>Send</button>
+            <button type="button" class="btn quiet" onclick={create}>Set it up myself</button>
+        </div>
+    </form>
 
+    {#if searches?.length}<h2>Your searches</h2>{/if}
     {#if searches === null}
         <p class="muted">Loading…</p>
-    {:else if searches.length === 0}
-        <div class="empty">
-            <h2>No searches yet</h2>
-        </div>
-    {:else}
+    {:else if searches.length}
         <ul class="search-list">
             {#each searches as search (search.id)}
                 <li class="search-card">
-                    <div class="grow">
-                        <div class="row search-name">
-                            <a class="title" hidden={renaming === search.id} href={`#/search/${search.id}`}>
-                                {search.name}
-                            </a>
-                            <button
-                                class="rename-pencil"
-                                hidden={renaming === search.id}
-                                disabled={saving}
-                                aria-label={`Rename ${search.name}`}
-                                title="Rename search"
-                                onclick={(event) => startRename(search, event.currentTarget)}
-                            >
-                                ✎
-                            </button>
-                            {#if renaming === search.id}
-                                <form
-                                    class="row wrap"
-                                    onsubmit={(e) => {
-                                        e.preventDefault();
-                                        rename(search);
-                                    }}
-                                >
-                                    <input
-                                        bind:this={nameInput}
-                                        bind:value={newName}
-                                        disabled={saving}
-                                        aria-label="Search name"
-                                        onkeydown={(e) => {
-                                            if (e.key === "Escape") finishRename();
-                                        }}
-                                    />
-                                    <button class="btn" disabled={saving || !newName.trim()}>Save</button>
-                                    <button type="button" class="btn quiet" disabled={saving} onclick={finishRename}>
-                                        Cancel
-                                    </button>
-                                </form>
-                            {/if}
+                    <!-- The whole card opens the search: its title link covers the card. -->
+                    <div class="row between">
+                        <a class="title card-link" href={`#/search/${search.id}`}>{search.name}</a>
+                        <div class="card-actions row">
+                            <button class="btn compact danger" onclick={() => remove(search)}>Delete</button>
                         </div>
+                    </div>
+                    {#if reading[search.id]}
+                        <p class="request small"><span class="spinner"></span> Reading “{reading[search.id]}”…</p>
+                    {:else}
                         {#if search.summary}<p class="muted small">{search.summary}</p>{/if}
-                        <p class="small">
-                            <span class="pill match">{search.counts.match} matches</span>
-                            <span class="pill maybe">{search.counts.maybe} maybe</span>
-                            <span class="pill reject">{search.counts.reject} refused</span>
-                            {#if search.unseen_alerts}<span class="pill alert">{search.unseen_alerts} new</span>{/if}
-                            {#if search.watch}<span class="pill">
-                                    Watched every {search.watch.interval_minutes} min
-                                </span>{/if}
-                            <span class="muted">{lastHunt(search)}</span>
-                        </p>
-                    </div>
-                    <div class="row wrap">
-                        <a class="btn" href={`#/search/${search.id}`}>Open</a>
-                        <a class="btn" href={`#/search/${search.id}/edit`}>Edit</a>
-                    </div>
+                        {#if !search.hunt}
+                            <p class="next-step small {search.ready ? 'ok' : 'todo'}">
+                                {search.ready
+                                    ? "Ready: check it and confirm →"
+                                    : `${needed(search) || "A few"} important question${needed(search) === 1 ? "" : "s"} to answer →`}
+                            </p>
+                        {/if}
+                    {/if}
+                    <p class="small">
+                        <span class="pill match">{search.counts.match} matches</span>
+                        <span class="pill maybe">{search.counts.maybe} maybe</span>
+                        <span class="pill reject">{search.counts.reject} refused</span>
+                        {#if search.unseen_alerts}<span class="pill alert">{search.unseen_alerts} new</span>{/if}
+                        {#if search.watch}<span class="pill">
+                                Watched every {search.watch.interval_minutes} min
+                            </span>{/if}
+                        <span class="muted">{lastHunt(search)}</span>
+                    </p>
                 </li>
             {/each}
         </ul>

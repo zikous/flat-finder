@@ -17,6 +17,14 @@
 
     let suggestions = $state<Suggestion[]>([]);
     let open = $state(false);
+    let input: HTMLInputElement;
+    // The list is placed on the page itself, under the box, so a scrolling card around it can't cut it off.
+    let place = $state("");
+
+    function placeList() {
+        const box = input.getBoundingClientRect();
+        place = `top: ${box.bottom + 4}px; left: ${box.left}px; width: ${Math.max(box.width, 260)}px;`;
+    }
     let timer: ReturnType<typeof setTimeout>;
 
     function typed() {
@@ -29,34 +37,39 @@
         }
         timer = setTimeout(async () => {
             suggestions = await api.suggestPlaces(text).catch(() => []);
+            placeList();
             open = suggestions.length > 0;
         }, 250);
     }
 
-    function pick(place: Suggestion) {
-        value = place.detail ? `${place.label}, ${place.detail}` : place.label;
+    function pick(found: Suggestion) {
+        value = found.detail ? `${found.label}, ${found.detail}` : found.label;
         open = false;
-        onPick?.(place);
+        onPick?.(found);
     }
 </script>
 
 <div class="place-picker">
     <input
         {id}
+        bind:this={input}
         bind:value
         {placeholder}
         oninput={typed}
-        onfocus={() => (open = suggestions.length > 0)}
+        onfocus={() => {
+            placeList();
+            open = suggestions.length > 0;
+        }}
         onblur={() => setTimeout(() => (open = false), 150)}
         autocomplete="off"
     />
     {#if open}
-        <ul class="suggestions" role="listbox">
-            {#each suggestions as place}
+        <ul class="suggestions" role="listbox" style={place}>
+            {#each suggestions as found}
                 <li>
-                    <button type="button" onmousedown={() => pick(place)}>
-                        <strong>{place.label}</strong>
-                        {#if place.detail}<span class="muted small">{place.detail}</span>{/if}
+                    <button type="button" onmousedown={() => pick(found)}>
+                        <strong>{found.label}</strong>
+                        {#if found.detail}<span class="muted small">{found.detail}</span>{/if}
                     </button>
                 </li>
             {/each}

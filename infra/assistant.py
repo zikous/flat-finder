@@ -20,6 +20,7 @@ from infra.limits import Limits
 
 MODEL = os.environ.get("FLAT_FINDER_MODEL")  # e.g. "haiku"; default = the tool's own default
 T = TypeVar("T", bound=BaseModel)
+RETRY_PAUSES = (2, 6, 0)  # seconds to wait after a failed attempt; three attempts in all
 
 
 class AssistantUnavailable(Exception):
@@ -201,12 +202,21 @@ class Assistant:
         self.working = 0
 
     async def ask(
-        self, prompt: str, answer: type[T], system: str, photos: list[bytes] | None = None, timeout: float = 180
+        self,
+        prompt: str,
+        answer: type[T],
+        system: str,
+        photos: list[bytes] | None = None,
+        timeout: float = 180,
+        urgent: bool = False,
     ) -> T:
-        async with self.limits.use("assistant"):
+        """`urgent` (the renter is waiting on the screen) uses its own slot, so it never queues behind a hunt."""
+        async with self.limits.use("assistant-now" if urgent else "assistant"):
             self._working(+1)
             try:
-                data = await self.tool.answer(prompt, answer.model_json_schema(), system, photos or [], timeout)
+                data = await self._answer_with_retries(
+                    prompt, answer.model_json_schema(), system, photos or [], timeout
+                )
             finally:
                 self._working(-1)
         try:
@@ -215,6 +225,21 @@ class Assistant:
             raise AssistantUnavailable(
                 f"The assistant's answer had the wrong shape: {error.errors()[0]['msg']}"
             ) from None
+
+    async def _answer_with_retries(
+        self, prompt: str, schema: dict, system: str, photos: list[bytes], timeout: float
+    ) -> dict:
+        """The CLIs sometimes stop before reaching the model (a busy moment, a hiccup): try again, a little later.
+        Usage limits and missing installs are not retried: waiting a few seconds won't change them."""
+        for attempt, pause in enumerate(RETRY_PAUSES):
+            try:
+                return await self.tool.answer(prompt, schema, system, photos, timeout)
+            except AssistantUnavailable as error:
+                final = attempt == len(RETRY_PAUSES) - 1
+                if final or "usage limit" in str(error) or not self.tool.installed():
+                    raise
+                await asyncio.sleep(pause)
+        raise AssistantUnavailable("The assistant could not finish this request.")
 
     def _working(self, change: int) -> None:
         self.working += change

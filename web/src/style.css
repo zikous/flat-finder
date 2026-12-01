@@ -110,10 +110,6 @@ ul {
     flex-direction: column;
     gap: var(--space-4);
 }
-.grow {
-    flex: 1;
-    min-width: 0;
-}
 .spacer {
     flex: 1;
 }
@@ -353,7 +349,6 @@ label.inline {
 }
 fieldset {
     border: 0;
-    border-top: 1px solid var(--line);
     padding: var(--space-3) 0 0;
     margin: 0;
     display: flex;
@@ -363,17 +358,6 @@ fieldset {
 legend {
     font-weight: 700;
     padding-right: var(--space-2);
-}
-
-/* ---- Home ---- */
-.home-heading {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: var(--space-3) var(--space-4);
-}
-.home-heading p {
-    grid-column: 1 / -1;
 }
 .empty {
     padding: var(--space-6);
@@ -394,6 +378,7 @@ legend {
     gap: var(--space-3);
 }
 .search-card {
+    position: relative;
     display: grid;
     gap: var(--space-4);
     align-items: center;
@@ -408,28 +393,6 @@ legend {
     color: var(--ink);
     text-decoration: none;
     overflow-wrap: anywhere;
-}
-.rename-pencil {
-    flex: none;
-    width: 40px;
-    height: 40px;
-    border: 0;
-    border-radius: var(--radius);
-    background: transparent;
-    color: var(--green);
-    font-size: 1.45rem;
-    cursor: pointer;
-}
-.rename-pencil:hover,
-.rename-pencil:focus-visible {
-    background: var(--green-tint);
-}
-.search-name form {
-    width: 100%;
-}
-.search-name input {
-    min-width: 8rem;
-    flex: 1;
 }
 .search-card p {
     margin-top: var(--space-2);
@@ -447,21 +410,6 @@ legend {
     padding: var(--space-3) var(--space-5);
     font-size: var(--text-lg);
 }
-.steps {
-    display: flex;
-    gap: var(--space-4);
-    color: var(--ink-soft);
-}
-.steps strong {
-    color: var(--green);
-}
-.go {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-2);
-    padding-bottom: var(--space-6);
-}
 .understood {
     display: grid;
     grid-template-columns: 110px 1fr;
@@ -474,14 +422,6 @@ legend {
 }
 .understood dd {
     margin: 0;
-}
-.wish-chip {
-    display: inline-block;
-    padding: 0 var(--space-3);
-    border-radius: 999px;
-    background: var(--green-tint);
-    color: var(--green-dark);
-    font-size: var(--text-sm);
 }
 .wish-chip.must {
     background: var(--green);
@@ -497,56 +437,12 @@ details.panel summary {
 details.panel[open] summary {
     margin-bottom: var(--space-3);
 }
-
-/* ---- Search page: results ---- */
-.results-page {
-    display: grid;
-    grid-template-columns: minmax(0, 0.95fr) minmax(0, 1fr);
-    gap: var(--space-5);
-    height: calc(100dvh - var(--topbar));
-    padding: var(--space-4);
-}
-.map-column,
-.listing-column {
-    min-height: 0;
-    min-width: 0;
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
-    gap: var(--space-2);
-}
-.map-column {
-    container-type: inline-size;
-}
-.listing-filters {
-    display: grid;
-    gap: var(--space-2);
-    border-bottom: 1px solid var(--line);
-}
-.search-heading {
-    min-width: 0;
-}
-.search-heading p {
-    text-overflow: ellipsis;
-    overflow: hidden;
-    white-space: nowrap;
-}
 .watch-frequency {
     display: grid;
     gap: var(--space-2);
 }
 .watch-trigger {
     margin-left: auto;
-}
-.results-head {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center;
-    gap: var(--space-2);
-    padding: var(--space-1) var(--space-2);
-    background: var(--paper);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    row-gap: var(--space-1);
 }
 .results-head .hunt-bar {
     grid-column: 1 / -1;
@@ -559,21 +455,9 @@ details.panel[open] summary {
         grid-column: auto;
     }
 }
-.results-head h1 {
-    font-size: var(--text-lg);
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-}
 .results-head .btn {
     padding-inline: var(--space-3);
     min-height: 44px;
-}
-.edit-search-trigger,
-.results-back {
-    width: 44px;
-    justify-content: center;
-    font-size: 1.25rem;
 }
 .page h1 {
     overflow-wrap: anywhere;
@@ -654,60 +538,8 @@ details.panel[open] summary {
     flex-direction: column;
     gap: var(--space-2);
 }
-.progressbar {
-    height: 6px;
-    background: var(--line);
-    border-radius: 999px;
-    overflow: hidden;
-}
-.progressbar div {
-    height: 100%;
-    background: var(--green);
-    transition: width 0.4s;
-}
-.progressbar.indeterminate div {
-    width: 30% !important;
-    animation: slide 1.2s infinite ease-in-out;
-}
-@keyframes slide {
-    from {
-        transform: translateX(-100%);
-    }
-    to {
-        transform: translateX(340%);
-    }
-}
-.tabs {
-    display: flex;
-    gap: var(--space-1);
-}
-.tabs button {
-    background: none;
-    border: 0;
-    padding: var(--space-2) var(--space-3);
-    border-bottom: 2px solid transparent;
-    font-weight: 500;
-    color: var(--ink-soft);
-}
-.tabs button[aria-selected="true"] {
-    color: var(--ink);
-    border-bottom-color: var(--green);
-}
-.results-body {
-    position: relative;
-    min-height: 0;
-    min-width: 0;
-    overflow: hidden;
-}
 .results-body > .cards,
-.results-body > .sheet {
-    position: absolute;
-    inset: 0;
-}
-.results-body > .sheet {
-    z-index: 1;
-}
-.cards[hidden] {
+.results-body > .results-body > .cards[hidden] {
     display: none;
 }
 .cards {
@@ -717,13 +549,6 @@ details.panel[open] summary {
     grid-auto-rows: max-content; /* rows keep the cards' own height and the list scrolls */
     gap: var(--space-3);
     align-content: start;
-}
-
-/* ---- Map ---- */
-.map-view {
-    position: relative;
-    min-height: 0;
-    display: flex;
 }
 .map-view .map-wrap {
     flex: 1;
@@ -879,7 +704,6 @@ details.panel[open] summary {
     display: flex;
     gap: var(--space-2);
     flex-wrap: wrap;
-    border-top: 1px solid var(--line);
     padding-top: var(--space-2);
 }
 .listing-actions .btn {
@@ -927,59 +751,6 @@ details.panel[open] summary {
 .price {
     font-weight: 700;
 }
-
-/* ---- Listing drawer ---- */
-.overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 40;
-    background: rgb(38 40 43 / 0.35);
-}
-.edit-modal {
-    position: fixed;
-    z-index: 41;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    width: min(700px, calc(100vw - 2rem));
-    max-height: min(84dvh, 840px);
-    display: flex;
-    flex-direction: column;
-    background: var(--paper);
-    border-radius: var(--radius);
-    box-shadow: var(--shadow);
-    overflow: hidden;
-}
-.edit-modal .drawer-head {
-    padding: var(--space-3) var(--space-4);
-    border-bottom: 1px solid var(--line);
-}
-.edit-modal-body {
-    overflow: auto;
-    overscroll-behavior: contain;
-    padding: var(--space-4);
-}
-.sheet {
-    overflow: auto;
-    background: var(--paper);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-}
-.sheet .drawer-head,
-.wishlist > .row:first-child {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    align-items: flex-start;
-    background: var(--paper);
-    padding: var(--space-3);
-    border-bottom: 1px solid var(--line);
-}
-.page > .wishlist > .row:first-child {
-    top: var(--topbar);
-}
-.sheet-body,
-.sheet-info,
 .listing-overview,
 .assessment-group,
 .appraisal-summary,
@@ -988,91 +759,9 @@ details.panel[open] summary {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-3);
 }
-.sheet-body {
-    padding: var(--space-4);
-    gap: var(--space-5);
-}
-.sheet h3,
-.sheet details summary {
-    margin: 0;
-}
-.sheet-info > * + * {
-    border-top: 1px solid var(--line);
-    padding-top: var(--space-4);
-}
-.sheet details[open] summary {
-    margin-bottom: var(--space-3);
-}
 .listing-rent {
     font-weight: 700;
     font-size: var(--text-lg);
-}
-.home-facts {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(94px, 1fr));
-    gap: var(--space-3);
-    margin: 0;
-}
-.home-facts dt {
-    font-size: var(--text-sm);
-    color: var(--ink-soft);
-}
-.home-facts dd {
-    margin: 0;
-    font-weight: 500;
-}
-.drawer-title {
-    font-size: var(--text-lg);
-    font-weight: 700;
-}
-.gallery {
-    display: grid;
-    gap: var(--space-2);
-}
-.photo-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(125px, 42%), 1fr));
-    gap: var(--space-2);
-}
-.gallery-tile {
-    position: relative;
-    border: 0;
-    border-radius: var(--radius);
-    overflow: hidden;
-    padding: 0;
-    background: var(--paper);
-    cursor: pointer;
-    height: clamp(88px, 13dvh, 128px);
-}
-.gallery-tile img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-}
-.gallery-tile .floorplan {
-    object-fit: contain;
-}
-.gallery-tile span {
-    position: absolute;
-    bottom: var(--space-1);
-    left: var(--space-1);
-    background: var(--paper);
-    border-radius: 4px;
-    padding: 0 var(--space-2);
-    font-size: var(--text-sm);
-}
-.gallery-image {
-    display: block;
-    margin-inline: auto;
-    max-width: 100%;
-    max-height: min(36dvh, 320px);
-    border-radius: var(--radius);
-}
-.photo-note {
-    padding: var(--space-2) var(--space-3);
-    background: var(--green-tint);
-    border-radius: var(--radius);
 }
 .facts {
     gap: var(--space-3);
@@ -1086,22 +775,6 @@ details.panel[open] summary {
 .parts {
     display: grid;
     gap: var(--space-2);
-}
-.part {
-    display: grid;
-    grid-template-columns: 90px 1fr 32px;
-    align-items: center;
-    gap: var(--space-2);
-}
-.bar {
-    height: 8px;
-    background: var(--line);
-    border-radius: 999px;
-    overflow: hidden;
-}
-.bar div {
-    height: 100%;
-    background: var(--green);
 }
 .judgements {
     list-style: none;
@@ -1184,28 +857,6 @@ details summary {
 .toast .icon {
     color: white;
 }
-
-.review-page {
-    height: calc(100dvh - var(--topbar));
-}
-.review-scroll {
-    min-height: 0;
-    overflow: auto;
-    scrollbar-gutter: stable;
-}
-.review-page .go {
-    padding-bottom: 0;
-}
-.question-fields {
-    padding-bottom: var(--space-3);
-}
-.form-actions {
-    position: sticky;
-    bottom: 0;
-    background: var(--paper);
-    padding-block: var(--space-2);
-    border-top: 1px solid var(--line);
-}
 .map-view .map-wrap {
     min-height: 0;
 }
@@ -1233,4 +884,1652 @@ details summary {
         white-space: nowrap;
         padding-inline: var(--space-2);
     }
+}
+
+/* ---- Saved searches: the whole card is the link ---- */
+.card-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius);
+}
+.search-card:hover {
+    border-color: var(--green);
+    box-shadow: var(--shadow);
+}
+
+/* ---- Search name, renamed in place ---- */
+.title-button {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    padding: 0;
+    text-align: left;
+    cursor: text;
+}
+.title-button:hover h1 {
+    text-decoration: underline dotted var(--line-strong);
+}
+
+/* ---- Questions: each answered in place ---- */
+.questions ol {
+    list-style: none;
+    padding: 0;
+    margin: var(--space-3) 0 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+}
+.question.done {
+    border-left-color: var(--green);
+    color: var(--ink-soft);
+}
+.question .tick {
+    color: var(--green);
+    font-weight: 700;
+}
+.question form input {
+    flex: 1;
+}
+
+/* ---- One home ---- */
+.sheet h4 {
+    margin: var(--space-3) 0 var(--space-2);
+    font-size: var(--text-sm);
+    color: var(--ink-soft);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+.fact-chips {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+.fact-chips li {
+    padding: 2px var(--space-3);
+    border-radius: 999px;
+    background: var(--ivory);
+    border: 1px solid var(--line);
+    font-size: var(--text-sm);
+}
+.photo-grid figure.noted .evidence-photo {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: var(--space-1);
+    padding: var(--space-1);
+    font: inherit;
+    font-size: var(--text-sm);
+    text-align: left;
+    color: var(--ink);
+    background: var(--ivory);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    cursor: zoom-in;
+}
+.evidence-photo img {
+    width: 56px;
+    height: 42px;
+    object-fit: cover;
+    border-radius: 4px;
+    flex: none;
+}
+.viewer-nav.prev {
+    left: var(--space-4);
+    top: 50%;
+}
+.viewer-nav.next {
+    right: var(--space-4);
+    top: 50%;
+}
+.wishlist {
+    gap: var(--space-5);
+}
+.wishlist fieldset {
+    border-top: 0;
+    gap: var(--space-3);
+}
+
+/* ---- One home ---- */
+.sheet {
+    overflow: auto;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+}
+.sheet .back {
+    margin: var(--space-3) var(--space-4) 0;
+}
+.sheet-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+    padding: var(--space-4) var(--space-5) var(--space-6);
+}
+.sheet-body > section {
+    display: grid;
+    gap: var(--space-3);
+}
+.sheet h3 {
+    margin: 0;
+}
+
+/* Photos: one at a time, side by side, scrolled left and right (snaps to each photo). */
+.photos {
+    position: relative;
+    margin-top: var(--space-3);
+}
+.photo-strip {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+}
+.photo-strip::-webkit-scrollbar {
+    display: none;
+}
+.photo-strip figure {
+    flex: 0 0 100%;
+    margin: 0;
+    scroll-snap-align: start;
+    display: flex;
+    flex-direction: column;
+}
+.photo-strip img {
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    background: var(--ivory);
+}
+.photo-strip img.floorplan {
+    object-fit: contain;
+}
+.photo-strip figcaption {
+    min-height: 3.2em;
+    padding: var(--space-3) var(--space-5) 0;
+}
+.strip-nav {
+    position: absolute;
+    top: calc((100% - 3.2em) / 2 - 20px);
+    width: 40px;
+    height: 40px;
+    border: 0;
+    border-radius: 50%;
+    background: rgb(255 255 255 / 0.92);
+    box-shadow: var(--shadow);
+    font-size: 1.4rem;
+    line-height: 1;
+    cursor: pointer;
+}
+.strip-nav.prev {
+    left: var(--space-3);
+}
+.strip-nav.next {
+    right: var(--space-3);
+}
+.strip-count {
+    position: absolute;
+    top: var(--space-3);
+    right: var(--space-3);
+    background: rgb(0 0 0 / 0.55);
+    color: white;
+    border-radius: 999px;
+    padding: 0 var(--space-2);
+}
+
+/* ---- Working on it ---- */
+.spinner {
+    display: inline-block;
+    width: 0.95em;
+    height: 0.95em;
+    vertical-align: -0.12em;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+}
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+.hunt-status {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-right: auto;
+}
+
+/* Buttons on a saved-search card sit above the link that covers the card. */
+.card-actions {
+    position: relative;
+    z-index: 1;
+    flex: none;
+}
+
+/* ---- Where: one map for places and areas ---- */
+.where-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+}
+.where-row strong {
+    margin-right: var(--space-2);
+}
+.where-row input[type="number"] {
+    width: 4.5rem;
+}
+.zone-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: 0 0 0 var(--space-3);
+    border-radius: 999px;
+    background: var(--green-tint);
+    color: var(--green-dark);
+    font-size: var(--text-sm);
+}
+.zone-chip.avoid {
+    background: var(--red-tint);
+    color: var(--red);
+}
+.zone-chip .icon {
+    color: inherit;
+}
+@media (max-width: 1100px) {
+    .setup {
+        display: flex;
+        flex-direction: column;
+        overflow: auto;
+    }
+    .setup-left,
+    .setup-where,
+    .setup-criteria {
+        overflow: visible;
+    }
+    .review-page {
+        height: auto;
+    }
+}
+
+/* ---- Home: express search ---- */
+.express {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-5);
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+}
+.express textarea {
+    font-size: var(--text-lg);
+    padding: var(--space-3) var(--space-4);
+}
+
+/* ---- A search: assistant | map | homes and criteria, always the same ---- */
+.search-page {
+    height: calc(100dvh - var(--topbar));
+    display: flex;
+    flex-direction: column;
+}
+.search-bar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-5);
+}
+.search-bar h1 {
+    font-size: var(--text-lg);
+}
+.search-bar .hunt-bar {
+    margin-left: auto;
+}
+.search-body {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(280px, 340px) minmax(0, 1fr) minmax(340px, 420px);
+    gap: var(--space-4);
+    padding: 0 var(--space-5) var(--space-4);
+}
+.chat,
+.side-panel {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    overflow: hidden;
+}
+.chat-log {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: var(--space-4);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+.chat-hello {
+    color: var(--ink-soft);
+}
+.bubble {
+    max-width: 92%;
+    padding: var(--space-2) var(--space-3);
+    border-radius: 14px;
+    white-space: pre-line;
+}
+.bubble.you {
+    align-self: flex-end;
+    background: var(--green);
+    color: white;
+    border-bottom-right-radius: 4px;
+}
+.bubble.assistant {
+    align-self: flex-start;
+    background: var(--ivory);
+    border-bottom-left-radius: 4px;
+}
+.chat .questions {
+    background: var(--ivory);
+    border: 0;
+}
+.chat-input {
+    display: flex;
+    gap: var(--space-2);
+    align-items: flex-end;
+    padding: var(--space-3);
+    border-top: 1px solid var(--line);
+}
+.chat-input textarea {
+    flex: 1;
+    resize: none;
+}
+.map-panel {
+    position: relative;
+    min-height: 0;
+    display: flex;
+    border-radius: 12px;
+    overflow: hidden;
+}
+.map-panel .map-wrap {
+    flex: 1;
+    min-height: 0;
+    border: 0;
+}
+.map-tools {
+    position: absolute;
+    top: var(--space-3);
+    left: var(--space-3);
+    right: 56px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    align-items: flex-start;
+    pointer-events: none;
+}
+.map-tools > * {
+    pointer-events: auto;
+    box-shadow: var(--shadow);
+}
+.map-tools .place-picker {
+    width: min(320px, 100%);
+}
+.side-tabs {
+    display: flex;
+    padding: var(--space-2) var(--space-3) 0;
+    gap: var(--space-1);
+}
+.side-tabs button {
+    font: inherit;
+    font-weight: 500;
+    background: none;
+    border: 0;
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 2px solid transparent;
+    color: var(--ink-soft);
+    cursor: pointer;
+}
+.side-tabs button[aria-selected="true"] {
+    color: var(--ink);
+    border-bottom-color: var(--green);
+}
+.side-panel .filters {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-3);
+}
+.side-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+.side-panel .cards {
+    padding: 0 var(--space-3) var(--space-3);
+    grid-template-columns: 1fr;
+}
+.side-panel .wishlist {
+    border: 0;
+    background: none;
+}
+.side-panel .sheet {
+    border: 0;
+    border-radius: 0;
+    flex: 1;
+    min-height: 0;
+}
+@media (max-width: 1100px) {
+    .search-page {
+        height: auto;
+    }
+    .search-body {
+        display: flex;
+        flex-direction: column;
+    }
+    .chat,
+    .side-panel {
+        max-height: 80dvh;
+    }
+    .map-panel {
+        height: 60dvh;
+    }
+}
+
+/* ---- Checking a search: your words | the map | the details ---- */
+.check-body,
+.results-body {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    gap: var(--space-4);
+    padding: 0 var(--space-5) var(--space-4);
+}
+.check-body {
+    display: block;
+}
+.results-body {
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 440px);
+}
+.check-side {
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+}
+.words {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+.words textarea {
+    min-height: 220px;
+    resize: vertical;
+}
+.words .btn {
+    align-self: flex-start;
+}
+.questions {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+}
+.find {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-2);
+    padding-bottom: var(--space-4);
+}
+@media (max-width: 1100px) {
+    .check-body,
+    .results-body {
+        display: flex;
+        flex-direction: column;
+    }
+    .check-side {
+        overflow: visible;
+    }
+}
+
+.confirm {
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius);
+    font-weight: 500;
+}
+.confirm.ok {
+    background: var(--green-tint);
+    color: var(--green-dark);
+}
+.confirm.todo {
+    background: var(--amber-tint);
+    color: var(--amber);
+}
+
+.request {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--ink-soft);
+}
+.next-step {
+    font-weight: 500;
+}
+.next-step.ok {
+    color: var(--green);
+}
+.next-step.todo {
+    color: var(--amber);
+}
+
+.where-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    align-items: center;
+}
+.where-tools .place-picker {
+    flex: 1;
+    min-width: 220px;
+}
+
+/* What the request left out, marked on the form itself. */
+
+/* ---- The search form as one panel: criteria cards on the left, Where (with its map) on the right ---- */
+.wishlist {
+    height: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    gap: var(--space-4);
+}
+.criteria {
+    min-height: 0;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+.criteria-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: var(--space-3);
+    align-content: start;
+}
+.where-map {
+    flex: 1;
+    min-height: 240px;
+    display: flex;
+}
+.where-map .map-wrap {
+    flex: 1;
+    min-height: 0;
+}
+@media (max-width: 1100px) {
+    .wishlist {
+        display: flex;
+        flex-direction: column;
+        height: auto;
+    }
+    .where-map {
+        min-height: 320px;
+    }
+}
+
+/* ================= Polish ================= */
+
+/* Inputs: one height, calm borders, a clear focus. */
+input,
+select {
+    height: 40px;
+    padding: 0 var(--space-3);
+    border-color: var(--line);
+    border-radius: 8px;
+}
+textarea {
+    border-color: var(--line);
+    border-radius: 8px;
+    padding: var(--space-3);
+}
+input:hover,
+select:hover,
+textarea:hover {
+    border-color: var(--line-strong);
+}
+input:focus,
+select:focus,
+textarea:focus {
+    outline: none;
+    border-color: var(--green);
+    box-shadow: 0 0 0 3px var(--green-tint);
+}
+input[type="range"] {
+    height: auto;
+    box-shadow: none;
+}
+
+/* Cards: the title sits inside the card, not on its border. */
+.criteria-cards,
+.where-card {
+    align-content: start;
+}
+.criteria-cards fieldset,
+.where-card fieldset {
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: var(--space-4) var(--space-5) var(--space-5);
+    gap: var(--space-4);
+    min-width: 0;
+}
+.criteria-cards legend,
+.where-card legend {
+    float: left;
+    width: 100%;
+    padding: 0;
+    margin-bottom: var(--space-4);
+    font-size: var(--text-base);
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+.criteria-cards legend + *,
+.where-card legend + * {
+    clear: both;
+}
+.where-card {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+.where-card fieldset {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+/* What the request left out: an amber edge for what is needed, a green edge for what is worth adding. */
+fieldset.suggest,
+.field.suggest,
+label.suggest,
+.chips.suggest {
+    box-shadow: inset 3px 0 0 var(--green);
+    padding-left: var(--space-3);
+}
+
+/* Labelled fields: the label above, the input below. */
+.pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-3);
+}
+.field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    font-weight: 400;
+}
+.field > span:first-child {
+    font-size: var(--text-sm);
+    color: var(--ink-soft);
+}
+.money,
+.range {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+.money {
+    padding-left: var(--space-3);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: white;
+    color: var(--ink-soft);
+}
+.money:focus-within {
+    border-color: var(--green);
+    box-shadow: 0 0 0 3px var(--green-tint);
+}
+.money input {
+    flex: 1;
+    width: 100%;
+    border: 0;
+    box-shadow: none;
+    padding-left: var(--space-1);
+}
+.range input {
+    width: 5.5rem;
+}
+.criteria-cards label.inline {
+    display: flex;
+    justify-content: space-between;
+}
+.criteria-cards label.inline select,
+.criteria-cards label.inline input {
+    flex: 0 1 60%;
+}
+.wish-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+.wish-row input {
+    flex: 1;
+}
+.saving {
+    display: inline-flex;
+    gap: var(--space-2);
+    align-items: center;
+}
+
+/* Result cards: quieter thumbnails, two lines of headline at most. */
+.result-card .photo-nav {
+    opacity: 0;
+    width: 26px;
+    height: 26px;
+    font-size: 1rem;
+    transition: opacity 0.15s;
+}
+.result-card:hover .photo-nav {
+    opacity: 1;
+}
+.result-card .headline {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.criteria-cards {
+    align-items: start;
+}
+.criteria-cards legend,
+.where-card legend {
+    margin-bottom: var(--space-2);
+}
+.side-panel .filters {
+    align-items: center;
+}
+.side-panel .filters select {
+    height: 32px;
+    font-size: var(--text-sm);
+    padding: 0 var(--space-2);
+}
+
+/* The map on the left, the criteria on the right; cards flow in columns so short ones leave no holes. */
+.wishlist {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+}
+.where-card {
+    order: -1;
+}
+
+/* Fixed places: budget and home in the first column, wishes and things to avoid in the second. */
+.criteria-cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+    align-items: start;
+}
+.criteria-col {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-width: 0;
+}
+.criteria {
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+/* Long lists scroll inside their card, so cards keep their size. */
+.wish-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    max-height: 240px;
+    overflow: auto;
+}
+.wish-list:empty {
+    display: none;
+}
+.where-card fieldset > .chips,
+.where-card fieldset > .where-row {
+    flex: none;
+}
+@media (max-width: 1300px) {
+    .criteria-cards {
+        grid-template-columns: 1fr;
+    }
+}
+
+.where-tools .segmented button {
+    padding: 0 var(--space-3);
+    height: 40px;
+    font-size: var(--text-sm);
+}
+.segmented {
+    display: inline-flex;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    overflow: hidden;
+    background: white;
+}
+.segmented button {
+    font: inherit;
+    border: 0;
+    background: transparent;
+    color: var(--ink-soft);
+    cursor: pointer;
+}
+.segmented button + button {
+    border-left: 1px solid var(--line);
+}
+.segmented button[aria-pressed="true"] {
+    background: var(--green);
+    color: white;
+}
+
+/* ---- Where: one map, then where you want to be (green) and where to avoid (red) ---- */
+.where-map {
+    position: relative;
+}
+.map-busy {
+    position: absolute;
+    left: 50%;
+    top: var(--space-3);
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    background: var(--paper);
+    border-radius: 999px;
+    box-shadow: var(--shadow);
+}
+.where-lists {
+    flex: none;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-3);
+    max-height: 42%;
+    min-height: 0;
+}
+.where-list {
+    min-height: 0;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border-radius: 10px;
+}
+.where-list.good {
+    background: var(--green-tint);
+}
+.where-list.bad {
+    background: var(--red-tint);
+}
+.where-list h4 {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+}
+.where-list .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+}
+.where-list.good .dot {
+    background: var(--green);
+}
+.where-list.bad .dot {
+    background: var(--red);
+}
+.where-add {
+    display: flex;
+    gap: var(--space-2);
+}
+.where-add .place-picker {
+    flex: 1;
+}
+.where-item {
+    background: var(--paper);
+    border-radius: 8px;
+    padding: var(--space-2) var(--space-3);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+.where-item.row {
+    flex-direction: row;
+}
+.where-item input[type="number"] {
+    width: 4.5rem;
+}
+
+/* The search suggestions must not be cut off: only the list of items scrolls. */
+.where-lists {
+    max-height: none;
+}
+.where-list {
+    overflow: visible;
+}
+.where-items {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    max-height: 180px;
+    overflow: auto;
+}
+.where-items:empty {
+    display: none;
+}
+.suggestions {
+    z-index: 60;
+}
+
+/* Where: the map card on the left; "Where you want to be" leads the criteria. */
+.where-card {
+    gap: var(--space-3);
+}
+.where-card .where-map {
+    flex: 1;
+    min-height: 0;
+}
+.where-want {
+    border-color: var(--green) !important;
+}
+legend .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex: none;
+}
+.dot.good {
+    background: var(--green);
+}
+.dot.bad {
+    background: var(--red);
+}
+.criteria .where-item {
+    background: var(--ivory);
+}
+.criteria .where-items {
+    max-height: 220px;
+}
+
+/* ---- Fixed boxes: six cards in a 2 x 3 grid that fits the screen; content scrolls inside its own card. ---- */
+.criteria {
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+.criteria-cards {
+    flex: 1;
+    min-height: 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+}
+.criteria-col {
+    display: grid;
+    grid-template-rows: repeat(3, minmax(0, 1fr));
+    min-height: 0;
+}
+.criteria-col > fieldset {
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    margin: 0;
+}
+.criteria .where-items,
+.criteria .wish-list {
+    max-height: none;
+    overflow: visible;
+}
+@media (max-width: 1300px) {
+    .criteria {
+        overflow: auto;
+    }
+    .criteria-cards {
+        grid-template-columns: 1fr;
+    }
+    .criteria-col {
+        grid-template-rows: none;
+    }
+    .criteria-col > fieldset {
+        max-height: 320px;
+    }
+}
+
+/* Scrollable boxes show their scrollbar, so it's clear there is more inside. */
+.criteria-col > fieldset,
+.side-scroll,
+.sheet,
+.criteria {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+}
+.criteria-col > fieldset::-webkit-scrollbar,
+.side-scroll::-webkit-scrollbar,
+.sheet::-webkit-scrollbar,
+.criteria::-webkit-scrollbar {
+    width: 8px;
+}
+.criteria-col > fieldset::-webkit-scrollbar-thumb,
+.side-scroll::-webkit-scrollbar-thumb,
+.sheet::-webkit-scrollbar-thumb,
+.criteria::-webkit-scrollbar-thumb {
+    background: var(--line-strong);
+    border-radius: 999px;
+}
+.criteria-col > fieldset::-webkit-scrollbar-track,
+.side-scroll::-webkit-scrollbar-track,
+.sheet::-webkit-scrollbar-track,
+.criteria::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+/* ================= The search form: map | three balanced columns of fixed cards ================= */
+.wishlist {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.6fr);
+}
+.criteria-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.criteria-col {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-height: 0;
+}
+.card {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    overflow: hidden;
+}
+.card-title {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0;
+    padding: var(--space-3) var(--space-4) var(--space-2);
+    font-size: var(--text-base);
+}
+.card-body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-1) var(--space-4) var(--space-4);
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+}
+.card-body::-webkit-scrollbar {
+    width: 8px;
+}
+.card-body::-webkit-scrollbar-thumb {
+    background: var(--line-strong);
+    border-radius: 999px;
+}
+.card.where-want {
+    border-color: var(--green);
+}
+.card.suggest {
+    box-shadow: inset 3px 0 0 var(--green);
+}
+/* The home, compact: each field as a label above its input. */
+.home-card label.inline {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-1);
+    font-size: var(--text-sm);
+    color: var(--ink-soft);
+}
+.home-card label.inline select,
+.home-card label.inline input {
+    flex: none;
+    color: var(--ink);
+}
+.home-card .row.wrap {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-3);
+}
+.home-card .chips {
+    gap: var(--space-1);
+}
+.card .where-item {
+    background: var(--ivory);
+}
+@media (max-width: 1300px) {
+    .wishlist {
+        grid-template-columns: 1fr;
+        height: auto;
+    }
+    .criteria {
+        overflow: visible;
+    }
+    .criteria-cards {
+        grid-template-columns: 1fr 1fr;
+    }
+    .card {
+        max-height: 360px;
+    }
+    .where-card {
+        height: 420px;
+    }
+}
+.criteria-cards {
+    align-content: stretch;
+    align-items: stretch;
+}
+.home-card .row.wrap > label,
+.home-card input,
+.home-card select {
+    min-width: 0;
+    width: 100%;
+}
+
+/* ================= Map first: "where" floats on the map, the rest in a slim sidebar ================= */
+.wishlist {
+    grid-template-columns: minmax(0, 1fr) 380px;
+}
+.where-card {
+    position: relative;
+}
+.map-overlay {
+    position: absolute;
+    top: var(--space-3);
+    left: var(--space-3);
+    z-index: 3;
+    width: min(340px, calc(100% - 80px));
+    max-height: calc(100% - 2 * var(--space-3));
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    pointer-events: none;
+}
+.map-overlay > .card {
+    flex: 0 1 auto;
+    min-height: 0;
+    pointer-events: auto;
+    box-shadow: var(--shadow);
+    background: rgb(255 253 248 / 0.97);
+}
+.map-overlay .card-body {
+    max-height: 260px;
+}
+.criteria-cards {
+    grid-template-columns: 1fr;
+}
+.criteria-cards > .criteria-col > .card {
+    flex: none;
+}
+.criteria-cards > .criteria-col > .card:nth-child(n + 3) {
+    flex: 1;
+}
+.criteria input,
+.criteria select {
+    height: 36px;
+    font-size: var(--text-sm);
+}
+.criteria .card-title {
+    padding: var(--space-3) var(--space-4) var(--space-1);
+}
+.criteria .card-body {
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-4) var(--space-3);
+}
+.criteria .chip {
+    padding: 2px var(--space-2);
+}
+.map-busy {
+    left: auto;
+    right: 60px;
+    transform: none;
+}
+@media (max-width: 1100px) {
+    .wishlist {
+        grid-template-columns: 1fr;
+    }
+    .where-card {
+        height: 70dvh;
+    }
+}
+
+/* Place suggestions float on the page, under their box (positioned by PlacePicker). */
+.suggestions {
+    position: fixed;
+    right: auto;
+    z-index: 80;
+    max-height: 320px;
+    overflow: auto;
+}
+
+/* ---- On the map: one bar to add (want or avoid), and chips for what was added ---- */
+.map-overlay {
+    width: auto;
+    right: 60px;
+}
+.map-bar {
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2);
+    background: rgb(255 253 248 / 0.97);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    box-shadow: var(--shadow);
+    max-width: 640px;
+}
+.map-bar .place-picker {
+    flex: 1;
+    min-width: 160px;
+}
+.map-bar input,
+.map-bar .segmented button {
+    height: 36px;
+}
+.map-bar .segmented button {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: 0 var(--space-3);
+    font-size: var(--text-sm);
+}
+.map-bar .segmented button[aria-pressed="true"] {
+    background: var(--ink);
+}
+.map-chips {
+    pointer-events: auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    max-width: 640px;
+    max-height: 120px;
+    overflow: auto;
+}
+.map-chip {
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    padding: var(--space-1) var(--space-3);
+    border-radius: 999px;
+    border: 1px solid;
+    background: var(--paper);
+    box-shadow: var(--shadow);
+    cursor: pointer;
+}
+.map-chip.good {
+    border-color: var(--green);
+    color: var(--green-dark);
+}
+.map-chip.bad {
+    border-color: var(--red);
+    color: var(--red);
+}
+.chip-editor {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    width: 280px;
+}
+.chip-editor .row input {
+    width: 5rem;
+}
+.chip-editor .danger {
+    align-self: flex-start;
+}
+
+.card-body > * {
+    flex-shrink: 0;
+}
+
+/* Chips on the map look editable; their editor is a row of choices, then only what applies. */
+.map-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    transition: background 0.15s;
+}
+.map-chip:hover,
+.map-chip[data-state="open"] {
+    background: white;
+    box-shadow: 0 0 0 2px currentColor;
+}
+.chip-pencil {
+    font-size: 0.85em;
+    opacity: 0.65;
+}
+.chip-editor {
+    gap: var(--space-3);
+    padding: var(--space-4);
+}
+.choice {
+    display: flex;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    overflow: hidden;
+}
+.choice button {
+    flex: 1;
+    font: inherit;
+    font-size: var(--text-sm);
+    padding: var(--space-2) var(--space-1);
+    border: 0;
+    background: white;
+    color: var(--ink-soft);
+    cursor: pointer;
+}
+.choice button + button {
+    border-left: 1px solid var(--line);
+}
+.choice button[aria-pressed="true"] {
+    background: var(--green);
+    color: white;
+}
+.editor-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-weight: 400;
+    font-size: var(--text-sm);
+    color: var(--ink-soft);
+}
+.editor-row input {
+    width: 5rem;
+    height: 36px;
+    color: var(--ink);
+}
+.link.danger {
+    color: var(--red);
+    align-self: flex-start;
+}
+
+.choice button {
+    white-space: nowrap;
+    padding: var(--space-2);
+}
+.chip-editor .link {
+    border: 0;
+    background: none;
+    padding: 0;
+    height: auto;
+}
+/* The drawing hint: a small pill at the bottom of the map, never over the bar. */
+.map-hint {
+    top: auto;
+    bottom: var(--space-4);
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    border-radius: 999px;
+    font-size: var(--text-sm);
+    white-space: nowrap;
+}
+
+/* ---- Calmer chips and editor: neutral surfaces, colour only as a small dot ---- */
+.map-chip,
+.map-chip.good,
+.map-chip.bad {
+    border: 1px solid var(--line);
+    color: var(--ink);
+    background: var(--paper);
+}
+.map-chip:hover,
+.map-chip[data-state="open"] {
+    background: white;
+    box-shadow: var(--shadow);
+    border-color: var(--line-strong);
+}
+.choice button[aria-pressed="true"],
+.presets button[aria-pressed="true"] {
+    background: var(--line);
+    color: var(--ink);
+    font-weight: 600;
+}
+.presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    align-items: center;
+}
+.presets button {
+    font: inherit;
+    font-size: var(--text-sm);
+    padding: var(--space-1) var(--space-2);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: white;
+    color: var(--ink-soft);
+    cursor: pointer;
+}
+.presets input {
+    width: 4.5rem;
+    height: 32px;
+}
+.chip-editor {
+    width: 320px;
+}
+
+.dot {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    flex: none;
+}
+.chip-editor .btn.primary {
+    color: white;
+}
+
+/* Chips carry a light tint of their colour; selections in the editor stay quiet grey. */
+.map-chip:has(.dot.good) {
+    background: #eef5f0;
+    border-color: #cfe1d6;
+}
+.map-chip:has(.dot.bad) {
+    background: #fbefed;
+    border-color: #efd2cd;
+}
+.map-chip:hover,
+.map-chip[data-state="open"] {
+    filter: brightness(0.98);
+}
+
+/* Want / Avoid switch: the chosen side takes a pale tint of its own colour, not black. */
+.map-bar .segmented button[aria-pressed="true"] {
+    background: #eef5f0;
+    color: var(--green-dark);
+    font-weight: 600;
+}
+.map-bar .segmented button[aria-pressed="true"]:has(.dot.bad) {
+    background: #fbefed;
+    color: var(--red);
+}
+
+/* ---- One look for options everywhere: pill chips; selected = pale green, dark-green text, green edge ---- */
+.chip[aria-pressed="true"] {
+    background: #eef5f0;
+    border-color: var(--green);
+    color: var(--green-dark);
+    font-weight: 600;
+}
+.chip:hover {
+    border-color: var(--ink-soft);
+}
+/* The chip editor looks like the cards beside it. */
+.chip-editor {
+    border-radius: 12px;
+    padding: 0 var(--space-4) var(--space-4);
+    gap: var(--space-3);
+}
+.chip-editor .editor-title {
+    padding: var(--space-3) 0 0;
+}
+.chip-editor .chips {
+    gap: var(--space-1);
+}
+.chip-editor input {
+    height: 32px;
+    font-size: var(--text-sm);
+}
+.chip-editor .chips input {
+    width: 4.5rem;
+}
+
+/* The chip editor: a small tab row, then one sentence. */
+.tabs-mini {
+    display: flex;
+    gap: var(--space-3);
+    border-bottom: 1px solid var(--line);
+}
+.tabs-mini button {
+    font: inherit;
+    font-size: var(--text-sm);
+    background: none;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    padding: var(--space-1) 0 var(--space-2);
+    margin-bottom: -1px;
+    color: var(--ink-soft);
+    cursor: pointer;
+}
+.tabs-mini button[aria-selected="true"] {
+    color: var(--ink);
+    font-weight: 600;
+    border-bottom-color: var(--green);
+}
+.sentence {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+}
+.sentence select,
+.sentence input {
+    height: 34px;
+    font-size: var(--text-sm);
+    width: auto;
+}
+.sentence input {
+    width: 4.5rem;
+}
+
+.editor-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+}
+.editor-remove {
+    margin-top: var(--space-3);
+    width: 30px;
+    height: 30px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--ink-soft);
+    cursor: pointer;
+}
+.editor-remove svg {
+    width: 17px;
+    height: 17px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.editor-remove:hover {
+    background: var(--red-tint);
+    color: var(--red);
+}
+.editor-actions {
+    display: flex;
+    justify-content: flex-end;
+}
+
+/* Editor fields: labels in one column, inputs filling the other, every row aligned. */
+.editor-fields {
+    display: grid;
+    grid-template-columns: 56px 1fr;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    font-size: var(--text-sm);
+}
+.editor-fields label {
+    font-weight: 400;
+    color: var(--ink-soft);
+}
+.editor-fields select,
+.editor-fields input {
+    width: 100%;
+    height: 36px;
+    font-size: var(--text-sm);
+}
+.with-unit {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+.with-unit input {
+    flex: 1;
+}
+
+/* Chip hover / open: a touch darker in its own colour, never white. */
+.map-chip:hover,
+.map-chip[data-state="open"] {
+    filter: none;
+    box-shadow: var(--shadow);
+}
+.map-chip:has(.dot.good):hover,
+.map-chip:has(.dot.good)[data-state="open"] {
+    background: #e2efe6;
+    border-color: #b9d4c3;
+}
+.map-chip:has(.dot.bad):hover,
+.map-chip:has(.dot.bad)[data-state="open"] {
+    background: #f6e1dd;
+    border-color: #e6bdb6;
+}
+
+/* Primary buttons stay green whatever their size: a darker green on hover, white text. */
+.btn.primary,
+.btn.compact.primary {
+    color: white;
+}
+.btn.primary:hover,
+.btn.compact.primary:hover {
+    background: var(--green-dark);
+    border-color: var(--green-dark);
+    color: white;
 }

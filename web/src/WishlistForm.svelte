@@ -1,7 +1,20 @@
 <script lang="ts">
-    import { api, errorMessage, type Destination, type Search, type Wishlist } from "./api";
+    // The search criteria. Every change is saved by itself a moment later; "Where" has its own small map.
+    import {
+        api,
+        errorMessage,
+        type Destination,
+        type Question,
+        type Search,
+        type Suggestion,
+        type Wishlist,
+        type Zone,
+    } from "./api";
+    import { Popover } from "bits-ui";
+    import { onMount } from "svelte";
     import MapView from "./MapView.svelte";
     import PlacePicker from "./PlacePicker.svelte";
+    import { centroid, circle } from "./shapes";
 
     let {
         search,
@@ -13,36 +26,43 @@
         toast: (text: string, kind?: "info" | "good" | "bad") => void;
     } = $props();
 
-    // An editable copy; it is replaced whenever the saved search changes.
+    // An editable copy, refreshed whenever the saved search changes.
     /* svelte-ignore state_referenced_locally */
-    let draft = $state<Wishlist>(structuredClone($state.snapshot(search.draft))); // refreshed by the effect below
-    let dirty = $state(false);
+    let draft = $state<Wishlist>(structuredClone($state.snapshot(search.draft)));
     let saving = $state(false);
-    let newArea = $state("");
-    let newWish = $state("");
+    let newWish = $state({ want: "", avoid: "" }); // Enter adds it
+    let drawing = $state<{ avoid: boolean; shape: "polygon" } | null>(null);
+    let edits = $state(0); // counts changes, so an older save never overwrites newer typing
+    let timer: ReturnType<typeof setTimeout> | undefined;
 
     $effect(() => {
         draft = structuredClone($state.snapshot(search.draft));
-        dirty = false;
     });
 
-    let drawing = $state<{ avoid: boolean; shape: "polygon" } | null>(null);
-
-    function addGeometry(geometry: GeoJSON.Geometry, avoid: boolean) {
-        const number = draft.zones.filter((zone) => zone.avoid === avoid).length + 1;
-        draft.zones.push({ id: newId(), label: `${avoid ? "Avoid" : "Area"} ${number}`, geometry, avoid });
-        drawing = null;
-        touched();
-    }
-
-    const touched = () => (dirty = true);
     const newId = () => Math.random().toString(36).slice(2, 10);
 
+    // What is still missing, shown on the form itself: "needed" stops a search; "suggest" is worth filling in.
+    const flag = (...prefixes: string[]) =>
+        search.questions.find((question) => prefixes.some((prefix) => question.field.startsWith(prefix)));
+    const missing = flag;
+    const tone = (question: Question | undefined) => (question ? (question.blocking ? "needed" : "suggest") : "");
+
+    function touched() {
+        edits += 1;
+        clearTimeout(timer);
+        timer = setTimeout(save, 700);
+    }
+
     async function save() {
+        clearTimeout(timer);
+        const sent = edits;
         saving = true;
         try {
-            onChange(await api.saveWishlist(search.id, $state.snapshot(draft) as Wishlist));
-            dirty = false;
+            const next = await api.saveWishlist(search.id, $state.snapshot(draft) as Wishlist);
+            if (sent === edits) {
+                onChange(next);
+                edits = 0;
+            }
         } catch (error) {
             toast(errorMessage(error), "bad");
         } finally {
@@ -50,314 +70,500 @@
         }
     }
 
-    function addPlace() {
-        draft.destinations.push({
-            id: newId(),
-            label: "",
-            query: "",
-            point: null,
+    // How far from each place a home may be: the real area the server worked out (the previous one stays drawn
+    // while a new one is being worked out), or an exact circle for a distance limit.
+    let reach = $derived(
+        Object.fromEntries(
+            draft.destinations.flatMap((place): [string, number | GeoJSON.Geometry][] => {
+                if (place.max_km) return [[place.id, place.max_km * (1 + place.tolerance_pct / 100)]];
+                const saved = search.draft.destinations.find((d) => d.id === place.id)?.reach;
+                if (place.max_minutes && saved) return [[place.id, saved]];
+                return [];
+            }),
+        ),
+    );
+
+    // A place saved before travel-time areas existed gets its area worked out once, when the search is opened.
+    onMount(() => {
+        const outdated = (place: Destination) => !place.reach || !place.reach_basis?.startsWith("v2|");
+        if (search.draft.destinations.some((place) => place.max_minutes && place.point && outdated(place))) save();
+    });
+
+    // Where you want to be (green) and where to avoid (red). A station or street found on the green side is a
+    // place to be near; a neighbourhood or town is an area to search inside. Everything on the red side is avoided.
+    let side = $state<"want" | "avoid">("want");
+    let newPlace = $state("");
+    let finding = $state<"good" | "bad" | null>(null);
+
+    const BY = { walk: "on foot", transit: "by public transport", cycle: "by bike" };
+    const describePlace = (place: Destination) =>
+        place.max_minutes
+            ? `${place.max_minutes} min ${BY[place.mode]}`
+            : place.max_km
+              ? `${place.max_km} km`
+              : "nearby";
+
+    async function add(found: Suggestion, good: boolean) {
+        newPlace = "";
+        if (good && found.kind === "place") return addPlace(found);
+        finding = good ? "good" : "bad";
+        try {
+            const area = await api.findArea(found.detail ? `${found.label}, ${found.detail}` : found.label);
+            const point = area.point ?? found.point;
+            draft.zones.unshift({ id: newId(), label: found.label, geometry: area.geometry, avoid: !good, point });
+            touched();
+        } catch (error) {
+            toast(errorMessage(error), "bad");
+        } finally {
+            finding = null;
+        }
+    }
+
+    function toggleDrawing(avoid: boolean) {
+        drawing = drawing?.avoid === avoid ? null : { avoid, shape: "polygon" };
+    }
+
+    function addPlace(found: Suggestion) {
+        const id = newId();
+        draft.destinations.unshift({
+            id,
+            label: found.label,
+            query: found.detail ? `${found.label}, ${found.detail}` : found.label,
+            point: found.point,
             max_km: null,
             max_minutes: 30,
             mode: "transit",
             tolerance_pct: 10,
         });
         touched();
+        openEditor(id, true); // choose the travel time straight away
     }
 
-    function setLimit(place: Destination, kind: "minutes" | "km" | "none") {
-        place.max_minutes = kind === "minutes" ? (place.max_minutes ?? 30) : null;
-        place.max_km = kind === "km" ? (place.max_km ?? 3) : null;
+    function addArea(geometry: GeoJSON.Geometry, avoid: boolean) {
+        drawing = null;
+        const count = draft.zones.filter((zone) => zone.avoid === avoid).length + 1;
+        draft.zones.push({ id: newId(), label: `${avoid ? "Avoid" : "Area"} ${count}`, geometry, avoid });
         touched();
     }
 
-    const limitKind = (place: Destination) => (place.max_minutes ? "minutes" : place.max_km ? "km" : "none");
-
-    function addArea(avoid: boolean) {
-        if (!newArea.trim()) return;
-        draft.zones.push({ id: newId(), label: newArea.trim(), geometry: null, avoid });
-        newArea = "";
+    function removeChip(id: string) {
+        edit = null;
+        draft.destinations = draft.destinations.filter((d) => d.id !== id);
+        draft.zones = draft.zones.filter((z) => z.id !== id);
         touched();
     }
 
-    function addWish() {
-        if (!newWish.trim()) return;
-        draft.wishes.push({ id: "", text: newWish.trim(), kind: "nice", weight: 3, look_in: ["text", "photos"] });
-        newWish = "";
+    function removePlace(index: number) {
+        draft.destinations.splice(index, 1);
+        touched();
+    }
+
+    function removeZone(index: number) {
+        draft.zones.splice(index, 1);
+        touched();
+    }
+
+    // Editing a chip: choices are kept aside until "Apply", so nothing is searched with a half-chosen value.
+    type How = "area" | "minutes" | "km";
+    type Edit = { id: string; how: How; minutes: number; km: number; mode: Destination["mode"] };
+    let edit = $state<Edit | null>(null);
+    const MINUTES = [5, 10, 15, 20, 25, 30, 40, 45, 60];
+
+    function openEditor(id: string, open: boolean) {
+        if (!open) {
+            if (edit?.id === id) edit = null;
+            return;
+        }
+        const place = draft.destinations.find((d) => d.id === id);
+        const zone = draft.zones.find((z) => z.id === id);
+        edit = {
+            id,
+            how: place ? (place.max_km ? "km" : "minutes") : zone?.radius_km ? "km" : "area",
+            minutes: place?.max_minutes ?? 20,
+            km: place?.max_km ?? zone?.radius_km ?? (zone?.avoid ? 0.5 : 1),
+            mode: place?.mode ?? "walk",
+        };
+    }
+
+    let applying = $state(false);
+
+    async function applyEdit() {
+        if (!edit || applying) return;
+        const { id, how, minutes, km, mode } = edit;
+        applying = true;
+        const place = draft.destinations.find((d) => d.id === id);
+        const zone = draft.zones.find((z) => z.id === id);
+        try {
+            if (place && how === "area") {
+                finding = "good";
+                const area = await api.findArea(place.query);
+                draft.destinations = draft.destinations.filter((d) => d.id !== id);
+                draft.zones.unshift({
+                    id: newId(),
+                    label: place.label,
+                    geometry: area.geometry,
+                    avoid: false,
+                    point: place.point,
+                });
+            } else if (place) {
+                place.max_minutes = how === "minutes" ? minutes : null;
+                place.max_km = how === "km" ? km : null;
+                place.mode = mode;
+            } else if (zone && !zone.avoid && how !== "area") {
+                draft.zones = draft.zones.filter((z) => z.id !== id);
+                draft.destinations.unshift({
+                    id: newId(),
+                    label: zone.label,
+                    query: zone.label,
+                    point: zone.point ?? centroid(zone.geometry!),
+                    max_minutes: how === "minutes" ? minutes : null,
+                    max_km: how === "km" ? km : null,
+                    mode,
+                    tolerance_pct: 10,
+                });
+            } else if (zone && zone.avoid && how === "km") {
+                zone.point = zone.point ?? centroid(zone.geometry!);
+                zone.radius_km = km;
+                zone.geometry = circle(zone.point, km);
+            } else if (zone && zone.avoid && how === "area" && zone.radius_km) {
+                finding = "bad";
+                zone.geometry = (await api.findArea(zone.label)).geometry;
+                zone.radius_km = null;
+            }
+            edits += 1;
+            await save(); // the editor stays open, with a spinner, until the new area is worked out
+        } catch (error) {
+            toast(errorMessage(error), "bad");
+        } finally {
+            finding = null;
+            applying = false;
+            edit = null;
+        }
+    }
+
+    function addWish(avoid: boolean) {
+        const key = avoid ? "avoid" : "want";
+        const text = newWish[key].trim();
+        newWish[key] = "";
+        if (!text || draft.wishes.some((wish) => wish.text.toLowerCase() === text.toLowerCase())) return;
+        // New ones go first, so they are seen straight away.
+        draft.wishes.unshift({ id: "", text, kind: avoid ? "avoid" : "nice", weight: 3, look_in: ["text", "photos"] });
         touched();
     }
 
     const numberOrNull = (value: string) => (value === "" ? null : Number(value));
 </script>
 
-<section class="panel stack wishlist">
-    <div class="row between">
-        <h2>Details</h2>
-        <button class="btn primary" onclick={save} disabled={!dirty || saving}>
-            {saving ? "Saving…" : "Save changes"}
-        </button>
-    </div>
+{#snippet needed(question: Question | undefined)}
+    {#if question?.blocking}<span class="pill alert">Needed</span>{/if}
+{/snippet}
 
-    <fieldset>
-        <legend>Budget a month</legend>
-        <div class="row">
-            <label class="inline">
-                Up to £<input
-                    type="number"
-                    value={draft.budget.max ?? ""}
-                    oninput={(e) => {
-                        draft.budget.max = numberOrNull(e.currentTarget.value);
-                        touched();
-                    }}
-                />
-            </label>
-            <label class="inline">
-                From £<input
-                    type="number"
-                    value={draft.budget.min ?? ""}
-                    oninput={(e) => {
-                        draft.budget.min = numberOrNull(e.currentTarget.value);
-                        touched();
-                    }}
-                />
-            </label>
-        </div>
-    </fieldset>
-
-    <fieldset>
-        <legend>The home</legend>
-        <div class="row wrap">
-            <label class="inline">
-                Bedrooms from <input
-                    type="number"
-                    min="0"
-                    value={draft.bedrooms.min ?? ""}
-                    oninput={(e) => {
-                        draft.bedrooms.min = numberOrNull(e.currentTarget.value);
-                        touched();
-                    }}
-                />
-            </label>
-            <label class="inline">
-                to <input
-                    type="number"
-                    min="0"
-                    value={draft.bedrooms.max ?? ""}
-                    oninput={(e) => {
-                        draft.bedrooms.max = numberOrNull(e.currentTarget.value);
-                        touched();
-                    }}
-                />
-            </label>
-        </div>
-        <div class="chips">
-            {#each ["flat", "house", "studio"] as kind}
-                <button
-                    type="button"
-                    class="chip"
-                    aria-pressed={draft.kinds.includes(kind as any)}
-                    onclick={() => {
-                        draft.kinds = draft.kinds.includes(kind as any)
-                            ? draft.kinds.filter((k) => k !== kind)
-                            : [...draft.kinds, kind as any];
-                        touched();
-                    }}
-                >
-                    {kind}
-                </button>
-            {/each}
-            <button
-                type="button"
-                class="chip"
-                aria-pressed={draft.rooms}
-                onclick={() => {
-                    draft.rooms = !draft.rooms;
-                    touched();
-                }}
-            >
-                a room in a shared home
-            </button>
-        </div>
-        <div class="row wrap">
-            <label class="inline">
-                Furnishing
-                <select bind:value={draft.furnishing} onchange={touched}>
-                    <option value="any">Any</option>
-                    <option value="furnished">Furnished</option>
-                    <option value="unfurnished">Unfurnished</option>
-                </select>
-            </label>
-            <label class="inline">
-                Move in by <input type="date" bind:value={draft.move_in_by} onchange={touched} />
-            </label>
-        </div>
-    </fieldset>
-
-    <fieldset>
-        <legend>Places that matter</legend>
-        {#each draft.destinations as place, index (place.id)}
-            <div class="place">
-                <div class="row">
-                    <input
-                        class="label-input"
-                        bind:value={place.label}
-                        oninput={touched}
-                        placeholder="Name, e.g. work"
-                        aria-label="Name"
-                    />
-                    <button
-                        class="icon"
-                        aria-label="Remove place"
-                        onclick={() => {
-                            draft.destinations.splice(index, 1);
-                            touched();
-                        }}
-                    >
-                        ×
-                    </button>
-                </div>
-                <PlacePicker
-                    bind:value={place.query}
-                    onType={() => {
-                        place.point = null;
-                        touched();
-                    }}
-                    onPick={(found) => {
-                        place.point = found.point;
-                        place.label ||= found.label;
-                        touched();
-                    }}
-                />
-                {#if !place.point && place.query}<p class="small warn-text">
-                        Not found on the map yet: pick a suggestion.
-                    </p>{/if}
-                <div class="row wrap">
-                    <select
-                        value={limitKind(place)}
-                        onchange={(e) => setLimit(place, e.currentTarget.value as any)}
-                        aria-label="Limit"
-                    >
-                        <option value="minutes">Travel time</option>
-                        <option value="km">Distance</option>
-                        <option value="none">No limit</option>
-                    </select>
-                    {#if place.max_minutes}
-                        <label class="inline">
-                            within <input
-                                type="number"
-                                min="5"
-                                max="180"
-                                bind:value={place.max_minutes}
-                                oninput={touched}
-                            /> min
-                        </label>
-                        <select bind:value={place.mode} onchange={touched} aria-label="How">
-                            <option value="transit">public transport</option>
-                            <option value="cycle">bike</option>
-                            <option value="walk">on foot</option>
-                        </select>
-                    {:else if place.max_km}
-                        <label class="inline">
-                            within <input
-                                type="number"
-                                min="0.5"
-                                step="0.5"
-                                bind:value={place.max_km}
-                                oninput={touched}
-                            /> km
-                        </label>
-                    {/if}
-                </div>
-            </div>
-        {/each}
-        <button class="btn quiet" onclick={addPlace}>Add a place</button>
-    </fieldset>
-
-    <fieldset>
-        <legend>Areas</legend>
-        {#each draft.zones as zone, index (zone.id)}
-            <div class="row zone-row">
-                <span class="pill" class:alert={zone.avoid}>{zone.avoid ? "Avoid" : "Search in"}</span>
-                <input class="label-input" bind:value={zone.label} oninput={touched} aria-label="Area name" />
-                {#if !zone.geometry}<span class="small warn-text">no outline yet</span>{/if}
-                <button
-                    class="icon"
-                    aria-label="Remove area"
-                    onclick={() => {
-                        draft.zones.splice(index, 1);
-                        touched();
-                    }}
-                >
-                    ×
-                </button>
-            </div>
-        {/each}
-        <div class="row wrap">
-            <input bind:value={newArea} placeholder="An area by name, e.g. Hackney" aria-label="Area name" />
-            <button class="btn quiet" onclick={() => addArea(false)}>Search in</button>
-            <button class="btn quiet" onclick={() => addArea(true)}>Avoid</button>
-        </div>
-        <div class="row wrap">
-            <button class="btn quiet" onclick={() => (drawing = { avoid: false, shape: "polygon" })}>
-                Draw an area to search
-            </button>
-            <button class="btn quiet" onclick={() => (drawing = { avoid: true, shape: "polygon" })}>
-                Draw an area to avoid
-            </button>
-        </div>
-        {#if drawing}
+<div class="wishlist">
+    <div class="where-card">
+        <div class="where-map">
             <MapView
                 homes={[]}
                 destinations={draft.destinations}
                 zones={draft.zones}
+                {reach}
                 {drawing}
                 onSelect={() => {}}
-                onDrawn={addGeometry}
+                onDrawn={addArea}
             />
-            <button class="btn compact" onclick={() => (drawing = null)}>Cancel drawing</button>
-        {/if}
-    </fieldset>
-
-    <fieldset>
-        <legend>What would make it right</legend>
-        {#each draft.wishes as wish, index (wish.id || index)}
-            <div class="wish">
-                <input class="label-input" bind:value={wish.text} oninput={touched} aria-label="Wish" />
-                <div class="row wrap">
-                    <select bind:value={wish.kind} onchange={touched} aria-label="How much">
-                        <option value="must">Must have</option>
-                        <option value="nice">Nice to have</option>
-                        <option value="avoid">Deal-breaker</option>
-                    </select>
-                    <label class="inline small">
-                        Matters <input type="range" min="1" max="5" bind:value={wish.weight} oninput={touched} />
-                    </label>
-                    <span class="small muted">
-                        Checked in {wish.look_in
-                            .join(" and ")
-                            .replace("photos", "the photos")
-                            .replace("text", "the text")}
-                    </span>
+            <div class="map-overlay">
+                <div class="map-bar">
+                    <div class="segmented" role="group" aria-label="Add to">
+                        <button aria-pressed={side === "want"} onclick={() => (side = "want")}>
+                            <span class="dot good"></span> Want
+                        </button>
+                        <button aria-pressed={side === "avoid"} onclick={() => (side = "avoid")}>
+                            <span class="dot bad"></span> Avoid
+                        </button>
+                    </div>
+                    <PlacePicker
+                        bind:value={newPlace}
+                        placeholder={side === "want" ? "A place or an area you want…" : "An area to avoid…"}
+                        onPick={(found) => add(found, side === "want")}
+                    />
                     <button
-                        class="icon"
-                        aria-label="Remove wish"
-                        onclick={() => {
-                            draft.wishes.splice(index, 1);
-                            touched();
-                        }}
+                        class="btn compact"
+                        aria-pressed={!!drawing}
+                        onclick={() => toggleDrawing(side === "avoid")}
                     >
-                        ×
+                        {drawing ? "Cancel" : "Draw"}
                     </button>
+                    {#if finding}<span class="spinner"></span>{/if}
+                    {@render needed(missing("destinations", "zones"))}
                 </div>
+
+                {#if draft.destinations.length || draft.zones.length}
+                    <div class="map-chips">
+                        {#each [...draft.destinations.map( (place) => ({ id: place.id, label: place.label || place.query, avoid: false, sub: describePlace(place) }) ), ...draft.zones.map( (zone) => ({ id: zone.id, label: zone.label, avoid: zone.avoid, sub: zone.radius_km ? `${zone.radius_km} km around` : "whole area" }) )] as chip (chip.id)}
+                            <Popover.Root
+                                open={edit?.id === chip.id}
+                                onOpenChange={(open) => openEditor(chip.id, open)}
+                            >
+                                <Popover.Trigger class="map-chip">
+                                    <span class="dot {chip.avoid ? 'bad' : 'good'}"></span>
+                                    {chip.label} <span class="muted">· {chip.sub}</span>
+                                    <span class="chip-pencil" aria-hidden="true">✎</span>
+                                </Popover.Trigger>
+                                <Popover.Portal>
+                                    <Popover.Content class="popover chip-editor" sideOffset={6} align="start">
+                                        {#if edit}
+                                            <div class="editor-head">
+                                                <h3 class="card-title editor-title">
+                                                    {chip.avoid ? "Avoid" : "Want"}: {chip.label}
+                                                </h3>
+                                                <button
+                                                    class="editor-remove"
+                                                    aria-label={`Remove ${chip.label}`}
+                                                    title="Remove"
+                                                    onclick={() => removeChip(chip.id)}
+                                                >
+                                                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                                                        <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+                                                    </svg>
+                                                </button>
+                                            </div>
+                                            <div class="tabs-mini" role="tablist" aria-label="How">
+                                                {#each chip.avoid ? [["area", "Whole area"], ["km", "Distance around it"]] : [["minutes", "Travel time"], ["km", "Distance"], ["area", "Whole area"]] as [how, label]}
+                                                    <button
+                                                        role="tab"
+                                                        aria-selected={edit.how === how}
+                                                        onclick={() => edit && (edit.how = how as How)}
+                                                    >
+                                                        {label}
+                                                    </button>
+                                                {/each}
+                                            </div>
+                                            {#if edit.how === "minutes"}
+                                                <div class="editor-fields">
+                                                    <label for="edit-minutes">Within</label>
+                                                    <select id="edit-minutes" bind:value={edit.minutes}>
+                                                        {#each [...new Set( [...MINUTES, edit.minutes] )].sort((a, b) => a - b) as minutes}
+                                                            <option value={minutes}>{minutes} min</option>
+                                                        {/each}
+                                                    </select>
+                                                    <label for="edit-mode">By</label>
+                                                    <select id="edit-mode" bind:value={edit.mode}>
+                                                        <option value="walk">on foot</option>
+                                                        <option value="transit">public transport</option>
+                                                        <option value="cycle">bike</option>
+                                                    </select>
+                                                </div>
+                                            {:else if edit.how === "km"}
+                                                <div class="editor-fields">
+                                                    <label for="edit-km">Within</label>
+                                                    <span class="with-unit">
+                                                        <input
+                                                            id="edit-km"
+                                                            type="number"
+                                                            min="0.1"
+                                                            step={chip.avoid ? 0.1 : 0.5}
+                                                            bind:value={edit.km}
+                                                        />
+                                                        km
+                                                    </span>
+                                                </div>
+                                            {:else}
+                                                <p class="small muted">Anywhere inside {chip.label}</p>
+                                            {/if}
+                                            <div class="editor-actions">
+                                                <div class="row">
+                                                    <button class="btn compact" onclick={() => (edit = null)}>
+                                                        Cancel
+                                                    </button>
+                                                    <button
+                                                        class="btn compact primary"
+                                                        onclick={applyEdit}
+                                                        disabled={applying}
+                                                    >
+                                                        {#if applying}<span class="spinner"></span> Working out…{:else}Apply{/if}
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        {/if}
+                                    </Popover.Content>
+                                </Popover.Portal>
+                            </Popover.Root>
+                        {/each}
+                    </div>
+                {/if}
             </div>
-        {/each}
-        <div class="row">
-            <input
-                bind:value={newWish}
-                placeholder="e.g. a balcony, quiet street, modern kitchen"
-                onkeydown={(e) => e.key === "Enter" && addWish()}
-                aria-label="New wish"
-            />
-            <button class="btn quiet" onclick={addWish}>Add</button>
         </div>
-    </fieldset>
-</section>
+    </div>
+
+    <div class="criteria">
+        {#if saving}<span class="saving small muted"><span class="spinner"></span> Saving</span>{/if}
+        <div class="criteria-cards">
+            <div class="criteria-col">
+                <section class="card {tone(flag('budget'))}" title={flag("budget")?.text}>
+                    <h3 class="card-title">Budget a month {@render needed(flag("budget"))}</h3>
+                    <div class="card-body">
+                        <div class="pair">
+                            <label class="field">
+                                <span>Up to</span>
+                                <span class="money">
+                                    £<input
+                                        type="number"
+                                        min="0"
+                                        step="50"
+                                        value={draft.budget.max ?? ""}
+                                        oninput={(e) => {
+                                            draft.budget.max = numberOrNull(e.currentTarget.value);
+                                            touched();
+                                        }}
+                                    />
+                                </span>
+                            </label>
+                            <label class="field">
+                                <span>From</span>
+                                <span class="money">
+                                    £<input
+                                        type="number"
+                                        min="0"
+                                        step="50"
+                                        value={draft.budget.min ?? ""}
+                                        oninput={(e) => {
+                                            draft.budget.min = numberOrNull(e.currentTarget.value);
+                                            touched();
+                                        }}
+                                    />
+                                </span>
+                            </label>
+                        </div>
+                    </div>
+                </section>
+                <section class="card home-card">
+                    <h3 class="card-title">The home</h3>
+                    <div class="card-body">
+                        <div class="field {tone(flag('bedrooms'))}" title={flag("bedrooms")?.text}>
+                            <span>Bedrooms</span>
+                            <span class="range">
+                                <input
+                                    type="number"
+                                    min="0"
+                                    aria-label="At least"
+                                    placeholder="Any"
+                                    value={draft.bedrooms.min ?? ""}
+                                    oninput={(e) => {
+                                        draft.bedrooms.min = numberOrNull(e.currentTarget.value);
+                                        touched();
+                                    }}
+                                />
+                                to
+                                <input
+                                    type="number"
+                                    min="0"
+                                    aria-label="At most"
+                                    placeholder="Any"
+                                    value={draft.bedrooms.max ?? ""}
+                                    oninput={(e) => {
+                                        draft.bedrooms.max = numberOrNull(e.currentTarget.value);
+                                        touched();
+                                    }}
+                                />
+                            </span>
+                        </div>
+                        <div class="chips {tone(flag('kinds', 'rooms'))}" title={flag("kinds", "rooms")?.text}>
+                            {#each ["flat", "house", "studio"] as kind}
+                                <button
+                                    type="button"
+                                    class="chip"
+                                    aria-pressed={draft.kinds.includes(kind as any)}
+                                    onclick={() => {
+                                        draft.kinds = draft.kinds.includes(kind as any)
+                                            ? draft.kinds.filter((k) => k !== kind)
+                                            : [...draft.kinds, kind as any];
+                                        touched();
+                                    }}
+                                >
+                                    {kind}
+                                </button>
+                            {/each}
+                            <button
+                                type="button"
+                                class="chip"
+                                aria-pressed={draft.rooms}
+                                onclick={() => {
+                                    draft.rooms = !draft.rooms;
+                                    touched();
+                                }}
+                            >
+                                a room in a shared home
+                            </button>
+                        </div>
+                        <div class="row wrap">
+                            <label class="inline {tone(flag('furnishing'))}" title={flag("furnishing")?.text}>
+                                Furnishing
+                                <select bind:value={draft.furnishing} onchange={touched}>
+                                    <option value="any">Any</option>
+                                    <option value="furnished">Furnished</option>
+                                    <option value="unfurnished">Unfurnished</option>
+                                </select>
+                            </label>
+                            <label class="inline {tone(flag('move_in_by'))}" title={flag("move_in_by")?.text}>
+                                Move in by <input type="date" bind:value={draft.move_in_by} onchange={touched} />
+                            </label>
+                        </div>
+                    </div>
+                </section>
+                {#each [{ avoid: false, title: "What would make it right" }, { avoid: true, title: "What to avoid" }] as part}
+                    <section
+                        class="card {part.avoid ? '' : tone(flag('wishes'))}"
+                        title={part.avoid ? undefined : flag("wishes")?.text}
+                    >
+                        <h3 class="card-title">{part.title}</h3>
+                        <div class="card-body">
+                            <input
+                                bind:value={newWish[part.avoid ? "avoid" : "want"]}
+                                placeholder={part.avoid
+                                    ? "e.g. ground floor, busy road"
+                                    : "e.g. a balcony, lots of light"}
+                                onkeydown={(e) => e.key === "Enter" && addWish(part.avoid)}
+                                aria-label={part.avoid ? "Add something to avoid" : "Add a wish"}
+                            />
+                            <div class="wish-list">
+                                {#each draft.wishes as wish, index (wish.id || index)}
+                                    {#if (wish.kind === "avoid") === part.avoid}
+                                        <div class="wish-row">
+                                            <input
+                                                bind:value={wish.text}
+                                                oninput={touched}
+                                                aria-label={part.avoid ? "To avoid" : "Wish"}
+                                            />
+                                            {#if !part.avoid}
+                                                <button
+                                                    class="chip"
+                                                    aria-pressed={wish.kind === "must"}
+                                                    title="A must-have rules out homes without it"
+                                                    onclick={() => {
+                                                        wish.kind = wish.kind === "must" ? "nice" : "must";
+                                                        touched();
+                                                    }}
+                                                >
+                                                    Must
+                                                </button>
+                                            {/if}
+                                            <button
+                                                class="icon"
+                                                aria-label="Remove"
+                                                onclick={() => {
+                                                    draft.wishes.splice(index, 1);
+                                                    touched();
+                                                }}
+                                            >
+                                                ×
+                                            </button>
+                                        </div>
+                                    {/if}
+                                {/each}
+                            </div>
+                        </div>
+                    </section>
+                {/each}
+            </div>
+        </div>
+    </div>
+</div>

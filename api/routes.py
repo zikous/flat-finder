@@ -18,6 +18,7 @@ from sse_starlette import EventSourceResponse
 from core.finder import Finder
 from core.wishlist.wishlist import Wishlist
 
+# Every route is `async`: they all run on the event loop, the one thread the database connection is used from.
 router = APIRouter(prefix="/api")
 AGENT = ["agent"]
 
@@ -88,25 +89,25 @@ class AssistantChoice(BaseModel):
 
 
 @router.get("/searches", tags=AGENT)
-def list_searches(app: App):
+async def list_searches(app: App):
     """List saved searches with their counts, watch, unseen alerts and latest hunt."""
     return app.list_searches()
 
 
 @router.post("/searches", tags=AGENT)
-def create_search(app: App, body: NewSearch):
+async def create_search(app: App, body: NewSearch):
     """Create an empty search. Then describe what the renter wants with read_brief."""
     return app.create_search(body.name)
 
 
 @router.get("/searches/{search_id}", tags=AGENT)
-def get_search(app: App, search_id: int):
+async def get_search(app: App, search_id: int):
     """One search: its wishlist, open questions, counts, watch and latest hunt."""
     return app.get_search(search_id)
 
 
 @router.patch("/searches/{search_id}")
-def change_search(app: App, search_id: int, body: SearchChanges):
+async def change_search(app: App, search_id: int, body: SearchChanges):
     if body.name is not None:
         app.rename_search(search_id, body.name)
     if body.threshold is not None:
@@ -115,7 +116,7 @@ def change_search(app: App, search_id: int, body: SearchChanges):
 
 
 @router.delete("/searches/{search_id}")
-def delete_search(app: App, search_id: int):
+async def delete_search(app: App, search_id: int):
     app.delete_search(search_id)
     return {"deleted": search_id}
 
@@ -138,6 +139,11 @@ async def edit_wishlist(app: App, search_id: int, body: Wishlist):
     return await app.edit_wishlist(search_id, body)
 
 
+@router.get("/areas")
+async def find_area(app: App, q: str = Query(min_length=2, max_length=120)):
+    return await app.find_area(q)
+
+
 @router.get("/places")
 async def suggest_place(app: App, q: str = Query(min_length=2, max_length=120)):
     return await app.suggest_place(q)
@@ -147,13 +153,13 @@ async def suggest_place(app: App, q: str = Query(min_length=2, max_length=120)):
 
 
 @router.post("/searches/{search_id}/hunt", tags=AGENT)
-def start_hunt(app: App, search_id: int):
+async def start_hunt(app: App, search_id: int):
     """Search the portals and appraise every listing. Returns a job: follow it with wait_for_job."""
     return app.start_hunt(search_id)
 
 
 @router.delete("/searches/{search_id}/hunt", tags=AGENT)
-def cancel_hunt(app: App, search_id: int):
+async def cancel_hunt(app: App, search_id: int):
     """Stop the running hunt of a search. Everything learned so far is kept."""
     return {"cancelled": app.cancel_hunt(search_id)}
 
@@ -168,7 +174,7 @@ async def wait_for_job(app: App, job_id: int, wait: float = Query(default=0, ge=
 
 
 @router.get("/searches/{search_id}/results", tags=AGENT)
-def get_results(
+async def get_results(
     app: App,
     search_id: int,
     verdict: Annotated[list[Literal["match", "maybe", "reject"]] | None, Query()] = None,
@@ -190,19 +196,19 @@ async def explain_listing(app: App, search_id: int, key: str):
 
 
 @router.post("/searches/{search_id}/listings/{key}/check", tags=AGENT)
-def check_now(app: App, search_id: int, key: str):
+async def check_now(app: App, search_id: int, key: str):
     """Fully check one listing now (its page, travel times and the assistant's reading)."""
     return app.check_now(search_id, key)
 
 
 @router.put("/searches/{search_id}/listings/{key}/feedback", tags=AGENT)
-def give_feedback(app: App, search_id: int, key: str, body: Feedback):
+async def give_feedback(app: App, search_id: int, key: str, body: Feedback):
     """Save or dismiss a listing and/or attach a note. This teaches the assistant the renter's taste."""
     return app.give_feedback(search_id, key, body.state, body.note)
 
 
 @router.get("/shortlist", tags=AGENT)
-def get_shortlist(app: App):
+async def get_shortlist(app: App):
     """Every saved listing across all searches."""
     return app.shortlist()
 
@@ -211,26 +217,26 @@ def get_shortlist(app: App):
 
 
 @router.put("/searches/{search_id}/watch", tags=AGENT)
-def watch_search(app: App, search_id: int, body: WatchSettings):
+async def watch_search(app: App, search_id: int, body: WatchSettings):
     """Hunt this search again on a schedule and raise alerts for new matches and price drops."""
     return app.watch(search_id, body.interval_minutes, body.active_start, body.active_end)
 
 
 @router.delete("/searches/{search_id}/watch", tags=AGENT)
-def stop_watching(app: App, search_id: int):
+async def stop_watching(app: App, search_id: int):
     """Stop watching a search."""
     app.unwatch(search_id)
     return {"watching": False}
 
 
 @router.get("/alerts", tags=AGENT)
-def get_alerts(app: App, search_id: int | None = None):
+async def get_alerts(app: App, search_id: int | None = None):
     """Recent alerts, and how many are unseen per search."""
     return app.list_alerts(search_id)
 
 
 @router.post("/alerts/seen")
-def mark_alerts_seen(app: App, search_id: int | None = None):
+async def mark_alerts_seen(app: App, search_id: int | None = None):
     app.mark_alerts_seen(search_id)
     return {"seen": True}
 
@@ -239,12 +245,12 @@ def mark_alerts_seen(app: App, search_id: int | None = None):
 
 
 @router.get("/assistant")
-def assistant_status(app: App):
+async def assistant_status(app: App):
     return app.assistant_status()
 
 
 @router.put("/assistant")
-def select_assistant(app: App, body: AssistantChoice):
+async def select_assistant(app: App, body: AssistantChoice):
     return app.select_assistant(body.name)
 
 

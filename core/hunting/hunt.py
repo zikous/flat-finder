@@ -79,7 +79,9 @@ class Hunter:
             groups = [await self.geo.outcodes_in(zone.geometry) for zone in included]
         else:
             for destination in wishlist.destinations:
-                if destination.point:
+                if destination.reach:  # the real area reachable in time
+                    groups.append(await self.geo.outcodes_in(destination.reach))
+                elif destination.point:
                     radius = reach_km(destination) if (destination.max_km or destination.max_minutes) else 3
                     groups.append(await self.geo.outcodes_near(destination.point, radius))
         ordered: list[str] = []
@@ -217,7 +219,7 @@ class Hunter:
         """Appraise one listing completely: its own page, travel times and the assistant's reading."""
         if search.wishlist is None:
             raise ValueError("This search is not ready: answer the open questions first")
-        learner = self._learner(search, Budget(details=1, readings=1))
+        learner = self._learner(search, Budget(details=1, readings=2))
         latest: list[Appraisal] = []
 
         async def on_update(found: Listing, appraisal: Appraisal, sheet: FactSheet) -> None:
@@ -232,8 +234,19 @@ class Hunter:
         await appraiser.add(listing)
         appraiser.arrivals_done()
         await appraiser.run()
+
+        # A listing that failed early (a refused one) was never read: read it anyway, for its photo notes.
+        appraisal = latest[-1]
+        if listing.photos and not appraisal.photo_notes:
+            sheet = FactSheet(self.listings.get(listing.key) or listing, learner)
+            reading = await learner.read(sheet)
+            if reading:
+                appraisal = appraisal.model_copy(
+                    update={"photo_notes": reading.photo_notes, "risks": reading.risks, "condition": reading.condition}
+                )
+                await on_update(sheet.listing, appraisal, sheet)
         self.db.commit()
-        return latest[-1]
+        return appraisal
 
 
 def card(listing: Listing, appraisal: Appraisal, position=None) -> dict:

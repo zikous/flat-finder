@@ -64,7 +64,7 @@ class Interview:
         parts.append("Renter's brief:\n<brief>\n" + brief + "\n</brief>")
         if follow_up:
             parts.append("Follow-up from the renter:\n<follow_up>\n" + follow_up + "\n</follow_up>")
-        reading = await self.assistant.ask("\n\n".join(parts), BriefReading, INSTRUCTION, timeout=120)
+        reading = await self.assistant.ask("\n\n".join(parts), BriefReading, INSTRUCTION, timeout=120, urgent=True)
         reading.wishlist = keep_known_places(reading.wishlist.tidy(), current)
         return reading
 

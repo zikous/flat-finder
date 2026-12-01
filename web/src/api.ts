@@ -14,9 +14,18 @@ export type Destination = {
     max_minutes: number | null;
     mode: Mode;
     tolerance_pct: number;
+    reach?: GeoJSON.Geometry | null; // the real area reachable in time, worked out by the server
+    reach_basis?: string | null;
 };
 
-export type Zone = { id: string; label: string; geometry: GeoJSON.Geometry | null; avoid: boolean };
+export type Zone = {
+    id: string;
+    label: string;
+    geometry: GeoJSON.Geometry | null;
+    avoid: boolean;
+    point?: Point | null; // where the area was found (named areas)
+    radius_km?: number | null; // "within N km of" it, instead of the whole area
+};
 
 export type Wish = {
     id: string;
@@ -194,7 +203,7 @@ export type ListingDetail = {
     feedback: { state: "saved" | "dismissed" | "none"; note: string };
 };
 
-export type Suggestion = { label: string; detail: string; point: Point };
+export type Suggestion = { label: string; detail: string; point: Point; kind: "place" | "area" };
 export type Alert = {
     id: number;
     search_id: number;
@@ -258,6 +267,8 @@ export const api = {
     answer: (id: number, answers: Record<string, string>, note = "") =>
         call<Search>("POST", `/searches/${id}/answers`, { answers, note }),
     saveWishlist: (id: number, wishlist: Wishlist) => call<Search>("PUT", `/searches/${id}/wishlist`, wishlist),
+    findArea: (q: string) =>
+        call<{ label: string; geometry: GeoJSON.Geometry; point: Point | null }>("GET", `/areas?q=${enc(q)}`),
     suggestPlaces: (q: string) => call<Suggestion[]>("GET", `/places?q=${enc(q)}`),
 
     startHunt: (id: number) => call<Job>("POST", `/searches/${id}/hunt`),

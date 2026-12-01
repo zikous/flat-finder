@@ -2,7 +2,8 @@
 
 - postcodes.io: postcodes and outcodes, reverse lookups (one at a time or 100 at once), outcodes near a point
 - Photon (komoot, OpenStreetMap): free text, streets and stations; also the place suggestions in the web app
-- Nominatim (OpenStreetMap): fallback for free text, and the outline of a named area ("Hackney", "Didsbury")
+- Nominatim (OpenStreetMap): fallback for free text, and the outline of a named area ("Hackney", "Leeds")
+- ONS ward boundaries (Open Government Licence): neighbourhoods OpenStreetMap only has as a point ("Pimlico")
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from typing import Literal
 from pydantic import BaseModel
 from shapely.geometry import Point as ShapelyPoint
 from shapely.geometry import shape
+from shapely.ops import unary_union
 from shapely.prepared import prep
 
 from infra.db import Database, now
@@ -23,7 +25,13 @@ from infra.http import Blocked, Broken, Gone, SmartClient
 POSTCODES = "https://api.postcodes.io"
 PHOTON = "https://photon.komoot.io/api/"
 NOMINATIM = "https://nominatim.openstreetmap.org/search"
+ONS_WARDS = (
+    "https://services1.arcgis.com/ESMARspQHYMw9BZ9/arcgis/rest/services/"
+    "Wards_December_2024_Boundaries_UK_BGC/FeatureServer/0/query"
+)
 UK_BBOX = (-8.65, 49.86, 1.77, 60.86)  # west, south, east, north
+WARD_SEARCH_DEGREES = 0.05  # about 5 km: wards further than this from the place are namesakes
+NEIGHBOURHOOD_DEGREES = 0.018  # about 1.5 km north-south (a little less east-west, fine at UK latitudes)
 
 FULL_POSTCODE = re.compile(r"\b([A-Z]{1,2}\d[A-Z\d]?)\s*(\d[A-Z]{2})\b", re.I)
 OUTCODE = re.compile(r"^\s*([A-Z]{1,2}\d[A-Z\d]?)\s*$", re.I)
@@ -55,10 +63,14 @@ class Located(BaseModel):
     borough: str | None = None
 
 
+AREA_KINDS = {"district", "city", "locality", "county", "state", "suburb", "neighbourhood", "quarter", "borough"}
+
+
 class Suggestion(BaseModel):
     label: str
     detail: str = ""
     point: Point
+    kind: Literal["place", "area"] = "place"  # a station or a street is a place; a neighbourhood is an area
 
 
 class Geo:
@@ -117,7 +129,15 @@ class Geo:
             detail = ", ".join(
                 part for part in (props.get("street"), props.get("district"), props.get("postcode")) if part
             )
-            suggestions.append(Suggestion(label=name or detail, detail=detail, point=Point(lat=lat, lon=lon)))
+            is_area = props.get("type") in AREA_KINDS or props.get("osm_value") in AREA_KINDS
+            suggestions.append(
+                Suggestion(
+                    label=name or detail,
+                    detail=detail,
+                    point=Point(lat=lat, lon=lon),
+                    kind="area" if is_area else "place",
+                )
+            )
         return suggestions
 
     async def _nominatim(self, query: str) -> Located | None:
@@ -214,6 +234,54 @@ class Geo:
 
     # --- named areas -> outlines ---------------------------------------------------------------------------------
 
+    async def area(self, name: str) -> dict | None:
+        """The real shape of a named area: its OpenStreetMap boundary (boroughs, towns), else the ONS wards
+        named after it near where it is (Pimlico = Pimlico North + Pimlico South), else the ward it sits in.
+        A circle is only the last resort."""
+        outline = await self.outline(name)
+        if outline:
+            return outline
+        found = await self.locate(name)
+        if found is None:
+            return None
+        wards = await self._wards(name.split(",")[0].strip(), found.point)
+        if wards:
+            return wards
+        return ShapelyPoint(found.point.lon, found.point.lat).buffer(NEIGHBOURHOOD_DEGREES).__geo_interface__
+
+    async def _wards(self, name: str, near: Point) -> dict | None:
+        """ONS electoral wards named after the area and close to it; else the ward at the point itself."""
+        cache_key = f"wards:{name.lower()}:{near.lat:.3f},{near.lon:.3f}"
+        cached = self._cached(cache_key)
+        if cached is not None:
+            return cached or None
+
+        common = {"outFields": "WD24NM", "outSR": 4326, "f": "geojson", "geometryPrecision": 5}
+        named = {**common, "where": f"UPPER(WD24NM) LIKE '%{name.upper().replace(chr(39), chr(39) * 2)}%'"}
+        at_point = {
+            **common,
+            "where": "1=1",
+            "geometry": f"{near.lon},{near.lat}",
+            "geometryType": "esriGeometryPoint",
+            "inSR": 4326,
+            "spatialRel": "esriSpatialRelIntersects",
+        }
+        shape_found = None
+        for params in (named, at_point):
+            try:
+                response = await self.http.get(ONS_WARDS, params=params, cache_for=90 * 86400, limit="ons")
+                features = response.json().get("features") or []
+            except (Blocked, Broken, Gone, ValueError):
+                features = []
+            spot = ShapelyPoint(near.lon, near.lat)
+            shapes = [shape(f["geometry"]) for f in features if f.get("geometry")]
+            shapes = [s for s in shapes if s.distance(spot) < WARD_SEARCH_DEGREES]  # not a namesake miles away
+            if shapes:
+                shape_found = unary_union(shapes).__geo_interface__
+                break
+        self._remember(cache_key, shape_found or {})
+        return shape_found
+
     async def outline(self, name: str) -> dict | None:
         """The boundary of a named area ("Hackney", "Didsbury", "Leeds") as GeoJSON, from OpenStreetMap."""
         cache_key = "outline:" + name.strip().lower()
@@ -234,8 +302,14 @@ class Geo:
             matches = response.json()
         except (Blocked, Broken, Gone, ValueError):
             return None
+        # Only real areas: a building or a park that happens to share the name is not "the area".
         outline = next(
-            (m["geojson"] for m in matches if m.get("geojson", {}).get("type") in ("Polygon", "MultiPolygon")),
+            (
+                m["geojson"]
+                for m in matches
+                if m.get("class") in ("boundary", "place")
+                and m.get("geojson", {}).get("type") in ("Polygon", "MultiPolygon")
+            ),
             None,
         )
         self._remember(cache_key, outline or {})
