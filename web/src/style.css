@@ -887,6 +887,7 @@ details.panel[open] summary {
     background: var(--amber-tint);
     color: var(--amber);
 }
+.pill.reject,
 .badge.reject {
     background: var(--red-tint);
     color: var(--red);

@@ -136,6 +136,7 @@
                         <p class="small">
                             <span class="pill match">{search.counts.match} matches</span>
                             <span class="pill maybe">{search.counts.maybe} maybe</span>
+                            <span class="pill reject">{search.counts.reject} refused</span>
                             {#if search.unseen_alerts}<span class="pill alert">{search.unseen_alerts} new</span>{/if}
                             {#if search.watch}<span class="pill">
                                     Watched every {search.watch.interval_minutes} min
