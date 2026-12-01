@@ -2,13 +2,13 @@
     import { api, type Suggestion } from "./api";
 
     let {
-        value = $bindable(""),
+        value = $bindable(),
         placeholder = "A place, station, street or postcode",
         onPick,
         onType,
         id,
     }: {
-        value?: string;
+        value?: string; // may start out unset (an unanswered question)
         placeholder?: string;
         onPick?: (place: Suggestion) => void;
         onType?: () => void; // the text changed by hand: any earlier pick no longer applies
@@ -22,12 +22,13 @@
     function typed() {
         onType?.();
         clearTimeout(timer);
-        if (value.trim().length < 2) {
+        const text = value ?? "";
+        if (text.trim().length < 2) {
             suggestions = [];
             return;
         }
         timer = setTimeout(async () => {
-            suggestions = await api.suggestPlaces(value).catch(() => []);
+            suggestions = await api.suggestPlaces(text).catch(() => []);
             open = suggestions.length > 0;
         }, 250);
     }

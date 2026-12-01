@@ -2,28 +2,33 @@
     // The map: homes (clustered, coloured by verdict), the places that matter, the areas to search or avoid,
     // and drawing new areas. Tiles are OpenFreeMap's (free, no key), drawing is Terra Draw.
     import * as maplibregl from "maplibre-gl";
+    import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
     import { TerraDraw, TerraDrawCircleMode, TerraDrawPolygonMode } from "terra-draw";
     import { TerraDrawMapLibreGLAdapter } from "terra-draw-maplibre-gl-adapter";
     import { onDestroy, onMount } from "svelte";
-    import type { Destination, MapPoint, Zone } from "./api";
+    import type { Card, Destination, Zone } from "./api";
 
     let {
-        points,
+        homes,
         destinations,
         zones,
         selected = null,
         drawing = null,
+        fitKey = "",
         onSelect,
         onDrawn,
     }: {
-        points: MapPoint[];
+        homes: Card[]; // the cards of the list being shown; those with a known position become markers
         destinations: Destination[];
         zones: Zone[];
         selected?: string | null;
         drawing?: { avoid: boolean; shape: "polygon" | "circle" } | null;
+        fitKey?: string; // when it changes (another tab), the map frames the new homes again
         onSelect: (key: string) => void;
-        onDrawn: (geometry: GeoJSON.Geometry, avoid: boolean) => void;
+        onDrawn?: (geometry: GeoJSON.Geometry, avoid: boolean) => void;
     } = $props();
+
+    let placed = $derived(homes.filter((home) => home.point));
 
     const STYLE = "https://tiles.openfreemap.org/styles/positron";
     const COLOURS = { match: "#1f5d46", maybe: "#b07a1e", reject: "#9b2f2a" };
@@ -34,6 +39,8 @@
     let ready = $state(false);
     let framed = false;
     let placeMarkers: maplibregl.Marker[] = [];
+
+    maplibregl.setWorkerUrl(workerUrl); // served by Vite like any other asset
 
     onMount(() => {
         map = new maplibregl.Map({
@@ -138,7 +145,7 @@
             draw.start();
             draw.on("finish", (id) => {
                 const feature = draw!.getSnapshotFeature(id);
-                if (feature && drawing) onDrawn(feature.geometry as GeoJSON.Geometry, drawing.avoid);
+                if (feature && drawing) onDrawn?.(feature.geometry as GeoJSON.Geometry, drawing.avoid);
                 draw!.clear();
                 draw!.setMode("static");
             });
@@ -151,9 +158,9 @@
     function homesData(): GeoJSON.FeatureCollection {
         return {
             type: "FeatureCollection",
-            features: points.map((home) => ({
+            features: placed.map((home) => ({
                 type: "Feature",
-                geometry: { type: "Point", coordinates: [home.point.lon, home.point.lat] },
+                geometry: { type: "Point", coordinates: [home.point!.lon, home.point!.lat] },
                 properties: { key: home.key, verdict: home.verdict, selected: home.key === selected },
             })),
         };
@@ -191,6 +198,11 @@
         if (!framed) frame();
     });
 
+    $effect(() => {
+        fitKey;
+        framed = false;
+    });
+
     // Start or stop drawing when the page asks.
     $effect(() => {
         if (!ready || !draw) return;
@@ -200,17 +212,17 @@
     // Bring the selected home into view.
     $effect(() => {
         if (!ready || !map || !selected) return;
-        const home = points.find((p) => p.key === selected);
-        if (home) map.easeTo({ center: [home.point.lon, home.point.lat], zoom: Math.max(map.getZoom(), 13) });
+        const home = placed.find((p) => p.key === selected);
+        if (home) map.easeTo({ center: [home.point!.lon, home.point!.lat], zoom: Math.max(map.getZoom(), 13) });
     });
 
     function frame() {
         const bounds = new maplibregl.LngLatBounds();
         destinations.forEach((place) => place.point && bounds.extend([place.point.lon, place.point.lat]));
-        points.forEach((home) => bounds.extend([home.point.lon, home.point.lat]));
+        placed.forEach((home) => bounds.extend([home.point!.lon, home.point!.lat]));
         if (bounds.isEmpty()) return;
         map!.fitBounds(bounds, { padding: 60, maxZoom: 13, duration: 0 });
-        framed = points.length > 0;
+        framed = placed.length > 0;
     }
 </script>
 
@@ -225,5 +237,6 @@
     <div class="map-legend small">
         <span><i style="background: {COLOURS.match}"></i>Match</span>
         <span><i style="background: {COLOURS.maybe}"></i>Maybe</span>
+        <span><i style="background: {COLOURS.reject}"></i>Refused</span>
     </div>
 </div>

@@ -1,5 +1,4 @@
 <script lang="ts">
-    import { Dialog } from "bits-ui";
     import { onMount } from "svelte";
     import { api, errorMessage, money, PORTALS, type Judgement, type ListingDetail } from "./api";
     import { on } from "./live";
@@ -14,10 +13,11 @@
         searchId: number;
         listingKey: string;
         onClose: () => void;
-        onFeedback: (key: string, state: "saved" | "dismissed" | "none") => void;
+        onFeedback: (key: string, state: "saved" | "dismissed" | "none") => Promise<void>;
         toast: (text: string, kind?: "info" | "good" | "bad") => void;
     } = $props();
 
+    let active = true;
     let detail = $state<ListingDetail | null>(null);
     let photo = $state(0);
     let note = $state("");
@@ -25,19 +25,27 @@
 
     async function load() {
         try {
-            detail = await api.listing(searchId, listingKey);
-            note = detail.feedback.note;
+            const next = await api.listing(searchId, listingKey);
+            if (!active) return;
+            if (!detail || note === detail.feedback.note) note = next.feedback.note;
+            detail = next;
         } catch (error) {
-            toast(errorMessage(error), "bad");
-            onClose();
+            if (active) {
+                toast(errorMessage(error), "bad");
+                onClose();
+            }
         }
     }
 
     onMount(() => {
         load();
-        return on("hunt.listing", (event) => {
+        const stop = on("hunt.listing", (event) => {
             if (event.search_id === searchId && event.card.key === listingKey) load();
         });
+        return () => {
+            active = false;
+            stop();
+        };
     });
 
     let photos = $derived(detail?.listing.photos ?? []);
@@ -64,7 +72,7 @@
     } as Record<string, string>;
 
     function keys(event: KeyboardEvent) {
-        if (!photos.length) return;
+        if (!(event.target instanceof Element) || !event.target.closest(".gallery") || !photos.length) return;
         if (event.key === "ArrowRight") photo = (photo + 1) % photos.length;
         if (event.key === "ArrowLeft") photo = (photo - 1 + photos.length) % photos.length;
     }
@@ -91,69 +99,64 @@
 
 <svelte:window onkeydown={keys} />
 
-<Dialog.Root open={true} onOpenChange={(open) => !open && onClose()}>
-    <Dialog.Portal>
-        <Dialog.Overlay class="overlay" />
-        <Dialog.Content class="drawer">
-            <div class="drawer-head row between">
-                <Dialog.Title class="drawer-title">
-                    {detail ? detail.listing.title || detail.listing.address : "Listing"}
-                </Dialog.Title>
-                <Dialog.Close class="btn quiet">Close</Dialog.Close>
+<section class="sheet" aria-label="Listing details">
+    <div class="drawer-head stack">
+        <button class="link" onclick={onClose}>← Back to listings</button>
+        <h2>{detail ? detail.listing.title || detail.listing.address : "Listing"}</h2>
+    </div>
+    {#if !detail}
+        <p class="muted">Loading…</p>
+    {:else}
+        {@const listing = detail.listing}
+        {@const appraisal = detail.appraisal}
+        <div class="sheet-body">
+            <div class="gallery">
+                {#if photos.length}
+                    <div class="hero">
+                        <img src={photos[photo].url} alt={`Photo ${photo + 1}`} />
+                        {#if photos.length > 1}
+                            <button
+                                class="photo-nav prev"
+                                aria-label="Previous photo"
+                                onclick={() => (photo = (photo - 1 + photos.length) % photos.length)}
+                            >
+                                ‹
+                            </button>
+                            <button
+                                class="photo-nav next"
+                                aria-label="Next photo"
+                                onclick={() => (photo = (photo + 1) % photos.length)}
+                            >
+                                ›
+                            </button>
+                        {/if}
+                        <span class="photo-count small">
+                            {photos[photo].kind === "floorplan" ? "Floorplan" : "Photo"}
+                            {photo + 1} of {photos.length}
+                        </span>
+                    </div>
+                    {#if notes.get(photo + 1)}<p class="photo-note small">
+                            Assistant: {notes.get(photo + 1)}
+                        </p>{/if}
+                    <div class="thumbs">
+                        {#each photos as item, i}
+                            <button
+                                class="thumb"
+                                class:current={i === photo}
+                                class:noted={notes.has(i + 1)}
+                                onclick={() => (photo = i)}
+                                aria-label={`Show photo ${i + 1}`}
+                            >
+                                <img src={item.url} alt="" loading="lazy" />
+                            </button>
+                        {/each}
+                    </div>
+                {:else}
+                    <p class="muted">No photos.</p>
+                {/if}
             </div>
-            <Dialog.Description class="sr-only">
-                Photos, how it was judged, and your notes for this listing.
-            </Dialog.Description>
 
-            {#if !detail}
-                <p class="muted">Loading…</p>
-            {:else}
-                {@const listing = detail.listing}
-                {@const appraisal = detail.appraisal}
-                <div class="gallery">
-                    {#if photos.length}
-                        <div class="hero">
-                            <img src={photos[photo].url} alt={`Photo ${photo + 1}`} />
-                            {#if photos.length > 1}
-                                <button
-                                    class="photo-nav prev"
-                                    aria-label="Previous photo"
-                                    onclick={() => (photo = (photo - 1 + photos.length) % photos.length)}
-                                >
-                                    ‹
-                                </button>
-                                <button
-                                    class="photo-nav next"
-                                    aria-label="Next photo"
-                                    onclick={() => (photo = (photo + 1) % photos.length)}
-                                >
-                                    ›
-                                </button>
-                            {/if}
-                            <span class="photo-count small">
-                                {photos[photo].kind === "floorplan" ? "Floorplan" : "Photo"}
-                                {photo + 1} of {photos.length}
-                            </span>
-                        </div>
-                        {#if notes.get(photo + 1)}<p class="photo-note small">Assistant: {notes.get(photo + 1)}</p>{/if}
-                        <div class="thumbs">
-                            {#each photos as item, i}
-                                <button
-                                    class="thumb"
-                                    class:current={i === photo}
-                                    class:noted={notes.has(i + 1)}
-                                    onclick={() => (photo = i)}
-                                    aria-label={`Show photo ${i + 1}`}
-                                >
-                                    <img src={item.url} alt="" loading="lazy" />
-                                </button>
-                            {/each}
-                        </div>
-                    {:else}
-                        <p class="muted">No photos.</p>
-                    {/if}
-                </div>
-
+            <div class="sheet-info">
                 <div class="facts row wrap">
                     <span class="badge {appraisal.verdict}">
                         {appraisal.verdict} · {Math.round(appraisal.score)}/100
@@ -197,7 +200,9 @@
                     <ul class="judgements">
                         {#each group.items as judgement (judgement.criterion)}
                             <li class={judgement.outcome}>
-                                <span class="mark" aria-label={judgement.outcome}>{ICON[judgement.outcome]}</span>
+                                <span class="mark" aria-label={judgement.outcome}>
+                                    {ICON[judgement.outcome]}
+                                </span>
                                 <div>
                                     <strong>{judgement.label}</strong>
                                     <span class="small"> {judgement.reason}</span>
@@ -237,11 +242,16 @@
                     <button class="btn" onclick={saveNote}>Save note</button>
                     <button
                         class="btn"
-                        onclick={() => onFeedback(listingKey, detail?.feedback.state === "saved" ? "none" : "saved")}
+                        onclick={async () => {
+                            if (!detail) return;
+                            const state = detail.feedback.state === "saved" ? "none" : "saved";
+                            await onFeedback(listingKey, state);
+                            detail.feedback.state = state;
+                        }}
                     >
                         {detail.feedback.state === "saved" ? "Saved" : "Save"}
                     </button>
-                    <button class="btn quiet" onclick={() => onFeedback(listingKey, "dismissed")}>Not for me</button>
+                    <button class="btn quiet" onclick={() => onFeedback(listingKey, "dismissed")}> Not for me </button>
                     <a class="btn quiet" href={listing.url} target="_blank" rel="noopener noreferrer">
                         Open on {PORTALS[listing.portal] ?? "the portal"}
                     </a>
@@ -264,7 +274,7 @@
                         </ul>
                     </details>
                 {/if}
-            {/if}
-        </Dialog.Content>
-    </Dialog.Portal>
-</Dialog.Root>
+            </div>
+        </div>
+    {/if}
+</section>

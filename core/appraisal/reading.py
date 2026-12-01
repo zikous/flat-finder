@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import Literal
 
@@ -61,6 +62,8 @@ class Reader:
     def __init__(self, assistant: Assistant, gallery: Gallery):
         self.assistant = assistant
         self.gallery = gallery
+        # Leave one of the three assistant slots available for interactive search setup.
+        self.listing_slots = asyncio.Semaphore(2)
 
     def basis(self, wishes: list[Wish], taste: list[str]) -> str:
         """What a reading depends on besides the listing itself: part of its cache key."""
@@ -84,9 +87,10 @@ class Reader:
         else:
             lines.append("No photos are attached.")
 
-        reading = await self.assistant.ask(
-            "\n".join(lines), Reading, INSTRUCTION, photos=[p.jpeg for p in photos], timeout=240
-        )
+        async with self.listing_slots:
+            reading = await self.assistant.ask(
+                "\n".join(lines), Reading, INSTRUCTION, photos=[p.jpeg for p in photos], timeout=240
+            )
         # Photo numbers are the ones the renter sees in the gallery, whatever order they were sent in.
         for check in reading.checks:
             if check.source == "photo" and check.photo is None and check.evidence.lower().startswith("photo "):

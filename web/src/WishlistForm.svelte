@@ -1,16 +1,15 @@
 <script lang="ts">
     import { api, errorMessage, type Destination, type Search, type Wishlist } from "./api";
+    import MapView from "./MapView.svelte";
     import PlacePicker from "./PlacePicker.svelte";
 
     let {
         search,
         onChange,
-        onDraw,
         toast,
     }: {
         search: Search;
         onChange: (search: Search) => void;
-        onDraw: (avoid: boolean) => void;
         toast: (text: string, kind?: "info" | "good" | "bad") => void;
     } = $props();
 
@@ -26,6 +25,15 @@
         draft = structuredClone($state.snapshot(search.draft));
         dirty = false;
     });
+
+    let drawing = $state<{ avoid: boolean; shape: "polygon" } | null>(null);
+
+    function addGeometry(geometry: GeoJSON.Geometry, avoid: boolean) {
+        const number = draft.zones.filter((zone) => zone.avoid === avoid).length + 1;
+        draft.zones.push({ id: newId(), label: `${avoid ? "Avoid" : "Area"} ${number}`, geometry, avoid });
+        drawing = null;
+        touched();
+    }
 
     const touched = () => (dirty = true);
     const newId = () => Math.random().toString(36).slice(2, 10);
@@ -83,7 +91,7 @@
 
 <section class="panel stack wishlist">
     <div class="row between">
-        <h2>Your wishlist</h2>
+        <h2>Details</h2>
         <button class="btn primary" onclick={save} disabled={!dirty || saving}>
             {saving ? "Saving…" : "Save changes"}
         </button>
@@ -289,9 +297,24 @@
             <button class="btn quiet" onclick={() => addArea(true)}>Avoid</button>
         </div>
         <div class="row wrap">
-            <button class="btn quiet" onclick={() => onDraw(false)}>Draw an area to search</button>
-            <button class="btn quiet" onclick={() => onDraw(true)}>Draw an area to avoid</button>
+            <button class="btn quiet" onclick={() => (drawing = { avoid: false, shape: "polygon" })}>
+                Draw an area to search
+            </button>
+            <button class="btn quiet" onclick={() => (drawing = { avoid: true, shape: "polygon" })}>
+                Draw an area to avoid
+            </button>
         </div>
+        {#if drawing}
+            <MapView
+                homes={[]}
+                destinations={draft.destinations}
+                zones={draft.zones}
+                {drawing}
+                onSelect={() => {}}
+                onDrawn={addGeometry}
+            />
+            <button class="link" onclick={() => (drawing = null)}>Cancel drawing</button>
+        {/if}
     </fieldset>
 
     <fieldset>

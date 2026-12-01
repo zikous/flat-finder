@@ -194,7 +194,6 @@ export type ListingDetail = {
     feedback: { state: "saved" | "dismissed" | "none"; note: string };
 };
 
-export type MapPoint = { key: string; point: Point; verdict: Verdict; score: number; rent_pcm: number | null };
 export type Suggestion = { label: string; detail: string; point: Point };
 export type Alert = {
     id: number;
@@ -274,7 +273,6 @@ export const api = {
         if (params.include_dismissed) query.set("include_dismissed", "true");
         return call<{ counts: Record<Verdict, number>; items: Card[] }>("GET", `/searches/${id}/results?${query}`);
     },
-    mapPoints: (id: number) => call<MapPoint[]>("GET", `/searches/${id}/map`),
     listing: (id: number, key: string) => call<ListingDetail>("GET", `/searches/${id}/listings/${enc(key)}`),
     checkNow: (id: number, key: string) => call<Job>("POST", `/searches/${id}/listings/${enc(key)}/check`),
     feedback: (id: number, key: string, change: { state?: string; note?: string }) =>
@@ -291,6 +289,8 @@ export const api = {
 
 export const money = (amount: number | null | undefined) =>
     amount == null ? "—" : `£${Math.round(amount).toLocaleString("en-GB")}`;
+
+export const VERDICTS: Record<Verdict, string> = { match: "Match", maybe: "Maybe", reject: "Refused" };
 
 export const PORTALS: Record<string, string> = {
     rightmove: "Rightmove",

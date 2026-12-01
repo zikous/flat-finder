@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { money, PORTALS, type Card } from "./api";
+    import { money, PORTALS, VERDICTS, type Card } from "./api";
 
     let {
         card,
@@ -23,7 +23,8 @@
 </script>
 
 <article class="result-card {card.verdict}" class:selected class:removed={card.removed}>
-    <div class="photo">
+    <!-- The photo opens the home too; the arrows only change the photo. -->
+    <div class="photo" role="button" tabindex="-1" onclick={onOpen} onkeydown={(e) => e.key === "Enter" && onOpen()}>
         {#if card.photos.length && !failed}
             <img src={card.photos[index]} alt="" loading="lazy" onerror={() => (failed = true)} />
         {:else}
@@ -39,7 +40,7 @@
     <button class="body" onclick={onOpen}>
         <span class="row between">
             <span class="badge {card.verdict}">
-                {card.verdict === "match" ? "Match" : "Maybe"} · {Math.round(card.score)}
+                {VERDICTS[card.verdict]} · {Math.round(card.score)}
             </span>
             <span class="price num">{money(card.rent_pcm)}<span class="small muted"> /month</span></span>
         </span>

@@ -6,6 +6,7 @@ import asyncio
 import base64
 import json
 import os
+import re
 import shutil
 import tempfile
 from pathlib import Path
@@ -23,6 +24,36 @@ T = TypeVar("T", bound=BaseModel)
 
 class AssistantUnavailable(Exception):
     """The assistant is missing, not signed in, timed out or answered in an unusable way."""
+
+
+def failure_message(stdout: str, stderr: str = "") -> str:
+    """Extract the provider's error from plain text, JSON or streamed result events."""
+    messages = []
+    for output in (stdout, stderr):
+        try:
+            records = [json.loads(output)]
+        except ValueError:
+            records = []
+            for line in output.splitlines():
+                try:
+                    records.append(json.loads(line))
+                except ValueError:
+                    messages.append(line)
+        for record in records:
+            if isinstance(record, dict):
+                for key in ("result", "error", "message"):
+                    detail = record.get(key)
+                    if isinstance(detail, dict):
+                        detail = detail.get("message")
+                    if isinstance(detail, str):
+                        messages.append(detail)
+
+    for message in reversed(messages):
+        if re.search(r"(?:usage|rate|[0-9]+[- ]hour) limit|quota exceeded|rate_limit", message, re.I):
+            reset = re.search(r"\bresets? (?:at )?[^\n{}\[\]\"]{1,80}", message, re.I)
+            timing = f" ({reset[0].strip().rstrip('.')})" if reset else ""
+            return f"The assistant has reached its usage limit{timing}. Try again later or switch assistants."
+    return "The assistant could not finish this request. Check that it is signed in, then try again."
 
 
 async def run_tool(args: list[str], stdin: str, timeout: float, setup_help: str, cwd: str) -> str:
@@ -48,8 +79,7 @@ async def run_tool(args: list[str], stdin: str, timeout: float, setup_help: str,
         raise AssistantUnavailable(f"The assistant took longer than {int(timeout)}s.") from None
 
     if process.returncode:
-        detail = (err or out).decode(errors="replace").strip()[:300]
-        raise AssistantUnavailable(f"The assistant stopped with code {process.returncode}: {detail or 'no output'}")
+        raise AssistantUnavailable(failure_message(out.decode(errors="replace"), err.decode(errors="replace")))
     return out.decode(errors="replace")
 
 
@@ -104,7 +134,7 @@ class Claude(Tool):
             raise AssistantUnavailable("Claude answered with something that is not JSON.") from None
 
         if result.get("is_error"):
-            raise AssistantUnavailable(f"Claude reported an error: {str(result.get('result'))[:300]}")
+            raise AssistantUnavailable(failure_message(json.dumps(result)))
         if result.get("structured_output") is not None:
             return result["structured_output"]
         try:

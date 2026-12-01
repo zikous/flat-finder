@@ -183,11 +183,6 @@ def get_results(
     return app.results(search_id, verdict, sort, saved_only, include_dismissed, include_removed, limit, offset)
 
 
-@router.get("/searches/{search_id}/map")
-def map_points(app: App, search_id: int):
-    return app.map_points(search_id)
-
-
 @router.get("/searches/{search_id}/listings/{key}", tags=AGENT)
 async def explain_listing(app: App, search_id: int, key: str):
     """Everything about one listing: photos, criterion-by-criterion appraisal with evidence, price history."""

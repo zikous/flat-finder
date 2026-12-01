@@ -150,6 +150,8 @@ class Finder:
         search = self.searches.get(search_id)
         search.draft = await self._placed(wishlist.tidy())
         search.questions = open_questions(search.draft, [q for q in search.questions if not q.blocking])
+        if search.name == "New search" and (search.draft.destinations or search.draft.zones):
+            search.name = self._name_for(search.draft)
         return self._overview(self.searches.save(search), {})
 
     async def _placed(self, wishlist: Wishlist) -> Wishlist:
@@ -274,24 +276,6 @@ class Finder:
             "price_history": self.listings.price_history(key),
             "feedback": {"state": row["state"], "note": row["note"]},
         }
-
-    def map_points(self, search_id: int) -> list[dict]:
-        """Every listing of a search that is on the map, with just what a marker needs."""
-        rows = self.appraisals.results(search_id, ["match", "maybe"], limit=2000)
-        points = []
-        for row in rows:
-            place = row["listing"].get("place") or {}
-            if place.get("point"):
-                points.append(
-                    {
-                        "key": row["listing_key"],
-                        "point": place["point"],
-                        "verdict": row["verdict"],
-                        "score": row["score"],
-                        "rent_pcm": row["listing"].get("rent_pcm"),
-                    }
-                )
-        return points
 
     def give_feedback(self, search_id: int, key: str, state: str | None = None, note: str | None = None) -> dict:
         """Save or dismiss a listing (state: saved, dismissed or none) and/or attach a note. Notes and choices

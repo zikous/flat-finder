@@ -1,89 +1,98 @@
 <script lang="ts">
+    // A search, in three steps: describe the home, check what was understood, then see the homes found.
+    import { Dialog } from "bits-ui";
     import { onMount } from "svelte";
-    import { api, errorMessage, type Card, type Job, type MapPoint, type Search, type Verdict } from "./api";
+    import { api, errorMessage, type Card, type Job, type Search, type Verdict } from "./api";
     import { on } from "./live";
+    import Describe from "./Describe.svelte";
     import HuntBar from "./HuntBar.svelte";
-    import Interview from "./Interview.svelte";
     import ListingDrawer from "./ListingDrawer.svelte";
     import MapView from "./MapView.svelte";
+    import Questions from "./Questions.svelte";
     import ResultCard from "./ResultCard.svelte";
+    import Understood from "./Understood.svelte";
     import WishlistForm from "./WishlistForm.svelte";
 
-    let { id, toast }: { id: number; toast: (text: string, kind?: "info" | "good" | "bad") => void } = $props();
+    type Toast = (text: string, kind?: "info" | "good" | "bad") => void;
+    let { id, toast }: { id: number; toast: Toast } = $props();
 
     let search = $state<Search | null>(null);
     let job = $state<Job | null>(null);
     let cards = $state<Card[]>([]);
-    let points = $state<MapPoint[]>([]);
     let counts = $state<Record<Verdict, number>>({ match: 0, maybe: 0, reject: 0 });
-    let show = $state<"match" | "maybe" | "saved">("match");
+    let show = $state<Verdict | "saved">("match");
     let sort = $state<"score" | "price" | "newest">("score");
-    let view = $state<"split" | "list" | "map">("split");
     let open = $state<string | null>(null);
-    let drawing = $state<{ avoid: boolean; shape: "polygon" | "circle" } | null>(null);
-    let setupOpen = $state(true);
+    let editing = $state(false);
+    let manual = $state(false);
+    let details = $state(false);
+
+    let described = $derived(
+        !!search &&
+            (!!search.brief ||
+                search.questions.length > 0 ||
+                search.draft.destinations.length > 0 ||
+                search.draft.zones.length > 0),
+    );
+    let step = $derived<"describe" | "review" | "results">(!described ? "describe" : job ? "results" : "review");
+    let hunting = $derived(job?.status === "running" || job?.status === "queued");
 
     async function loadSearch() {
         try {
-            search = await api.search(id);
-            job = search.hunt;
-            setupOpen = !search.ready || !job;
+            const next = await api.search(id);
+            if (!search || next.updated_at !== search.updated_at) search = next;
+            job = next.hunt;
         } catch (error) {
             toast(errorMessage(error), "bad");
             location.hash = "#/";
         }
     }
 
+    let filterChosen = false;
+    function selectFilter(filter: Verdict | "saved") {
+        filterChosen = true;
+        show = filter;
+        open = null;
+    }
+
+    let resultsRequest = 0;
     async function loadResults() {
+        const request = ++resultsRequest;
         const verdicts: Verdict[] = show === "saved" ? ["match", "maybe"] : [show];
-        const [results, map] = await Promise.all([
-            api.results(id, { verdicts, sort, saved_only: show === "saved" }),
-            api.mapPoints(id),
-        ]);
+        const results = await api.results(id, { verdicts, sort, saved_only: show === "saved" });
+        if (request !== resultsRequest) return;
         cards = results.items;
         counts = results.counts;
-        points = map;
+        if (!filterChosen && show === "match" && !counts.match && counts.maybe) show = "maybe";
     }
 
     onMount(() => {
-        loadSearch().then(loadResults);
-        let refresh: ReturnType<typeof setTimeout>;
+        loadSearch();
+        let refresh: ReturnType<typeof setTimeout> | undefined;
         const soon = () => {
-            clearTimeout(refresh);
-            refresh = setTimeout(loadResults, 1500);
+            if (refresh) return;
+            refresh = setTimeout(() => {
+                refresh = undefined;
+                loadResults();
+            }, 1500);
         };
+        const ours = (event: { payload?: { search_id?: number } }) => event.payload?.search_id === id;
         const stops = [
             on("job.progress", (event) => {
-                if (event.kind === "hunt" && event.payload.search_id === id && job?.id === event.id) {
-                    job = { ...job!, status: "running", progress: event.progress };
+                if (event.kind === "hunt" && ours(event) && job && job.id === event.id) {
+                    job = { ...job, status: "running", progress: event.progress };
                 }
             }),
-            on("job.started", (event) => {
-                if (event.kind === "hunt" && event.payload.search_id === id) loadSearch();
-            }),
+            on("job.started", (event) => event.kind === "hunt" && ours(event) && loadSearch()),
             on("job.finished", (finished: Job) => {
-                if (finished.payload.search_id === id) {
-                    if (finished.kind === "hunt") job = finished;
-                    loadSearch();
-                    loadResults();
-                }
+                if (!ours(finished)) return;
+                if (finished.kind === "hunt") job = finished;
+                loadSearch();
+                loadResults();
             }),
             on("hunt.listing", (event) => {
-                if (event.search_id !== id) return;
-                const card: Card = event.card;
-                if (card.point) {
-                    points = [
-                        ...points.filter((p) => p.key !== card.key),
-                        {
-                            key: card.key,
-                            point: card.point,
-                            verdict: card.verdict,
-                            score: card.score,
-                            rent_pcm: card.rent_pcm,
-                        },
-                    ];
-                }
-                soon(); // the list itself is re-read in batches, so it doesn't jump around on every listing
+                // The list is re-read in batches, so it doesn't jump on every listing.
+                if (event.search_id === id) soon();
             }),
         ];
         return () => {
@@ -95,140 +104,183 @@
     $effect(() => {
         show;
         sort;
-        if (search) loadResults();
+        if (step === "results") loadResults();
     });
+
+    async function hunt() {
+        try {
+            job = await api.startHunt(id);
+            editing = false;
+        } catch (error) {
+            toast(errorMessage(error), "bad");
+        }
+    }
 
     async function feedback(key: string, state: "saved" | "dismissed" | "none") {
         await api.feedback(id, key, { state });
         if (state === "dismissed") {
             cards = cards.filter((card) => card.key !== key);
             if (open === key) open = null;
-            toast("Hidden. Add a note next time to teach the assistant why.");
+            toast("Hidden. A note on the next one helps the assistant learn why.");
         } else {
             cards = cards.map((card) => (card.key === key ? { ...card, state } : card));
         }
     }
 
-    async function zoneDrawn(geometry: GeoJSON.Geometry, avoid: boolean) {
-        drawing = null;
-        if (!search) return;
-        const wishlist = $state.snapshot(search.draft);
-        const count = wishlist.zones.filter((zone) => zone.avoid === avoid).length + 1;
-        wishlist.zones.push({
-            id: Math.random().toString(36).slice(2, 10),
-            label: `${avoid ? "Avoid" : "Area"} ${count}`,
-            geometry,
-            avoid,
-        });
-        search = await api.saveWishlist(id, wishlist as any);
-        toast(avoid ? "Area to avoid added" : "Area added: hunts now search inside it");
-    }
+    const updated = (next: Search) => (search = next);
 </script>
 
-{#if search}
-    <div class="search-page view-{view}">
-        <aside class="setup" class:collapsed={!setupOpen}>
-            <div class="row between">
+{#snippet review(current: Search)}
+    <div class="panel stack">
+        <div class="row between">
+            <h2>Here's what I understood</h2>
+            <button class="link small" onclick={() => (details = !details)}>
+                {details ? "Hide details" : "Change details"}
+            </button>
+        </div>
+        {#if current.summary}<p>{current.summary}</p>{/if}
+        <Understood wishlist={current.draft} />
+    </div>
+    {#if details}
+        <WishlistForm search={current} onChange={updated} {toast} />
+    {/if}
+    <Questions search={current} onChange={updated} {toast} />
+    <details class="panel">
+        <summary>Change my description</summary>
+        <Describe search={current} onChange={updated} compact />
+    </details>
+{/snippet}
+
+{#if !search}
+    <p class="page muted">Loading…</p>
+{:else if step === "describe"}
+    <div class="page narrow stack">
+        <a class="link small" href="#/">← All searches</a>
+        {#if manual}
+            <button class="link" onclick={() => (manual = false)}>← Back to description</button>
+            <WishlistForm {search} onChange={updated} {toast} />
+        {:else}
+            <Describe {search} onChange={updated} />
+            <button class="link" onclick={() => (manual = true)}>Fill in the search details myself</button>
+        {/if}
+    </div>
+{:else if step === "review"}
+    <div class="page narrow stack review-page">
+        <a class="link small" href="#/">← All searches</a>
+        <div class="steps small"><span>1. Describe</span><strong>2. Check</strong><span>3. Homes</span></div>
+        <div class="review-scroll stack">{@render review(search)}</div>
+        <div class="go">
+            <button class="btn primary big" onclick={hunt} disabled={!search.ready}>Find homes</button>
+            <p class="small muted">
+                {search.ready
+                    ? "Searches the portals, then checks each home's travel time, text and photos for you."
+                    : "Answer the questions under “Needed before searching” first."}
+            </p>
+        </div>
+    </div>
+{:else}
+    <div class="results-page">
+        <header class="results-head">
+            <div class="grow">
                 <a class="link small" href="#/">← All searches</a>
-                <button class="link small" onclick={() => (setupOpen = !setupOpen)}>
-                    {setupOpen ? "Hide setup" : "Edit search"}
+                <h1>{search.name}</h1>
+                {#if search.summary}<p class="small muted clamp">{search.summary}</p>{/if}
+            </div>
+            <button class="btn" onclick={() => (editing = true)}>Edit search</button>
+        </header>
+
+        <HuntBar {search} {job} {toast} onStarted={(started) => (job = started)} />
+
+        <div class="toolbar row between wrap">
+            <div class="tabs" role="tablist">
+                {#each [["match", "Matches"], ["maybe", "Maybe"], ["reject", "Refused"]] as [verdict, label]}
+                    <button
+                        role="tab"
+                        aria-selected={show === verdict}
+                        onclick={() => selectFilter(verdict as Verdict)}
+                    >
+                        {label} <span class="num">{counts[verdict as Verdict]}</span>
+                    </button>
+                {/each}
+                <button role="tab" aria-selected={show === "saved"} onclick={() => selectFilter("saved")}>
+                    Saved
                 </button>
             </div>
-            <h1>{search.name}</h1>
-            {#if setupOpen}
-                <Interview {search} onChange={(updated) => (search = updated)} {toast} />
-                <WishlistForm
-                    {search}
-                    onChange={(updated) => (search = updated)}
-                    onDraw={(avoid) => (drawing = { avoid, shape: "polygon" })}
-                    {toast}
-                />
-            {:else}
-                <p class="muted small">{search.summary}</p>
+            <div class="row">
+                <select bind:value={sort} aria-label="Sort">
+                    <option value="score">Best first</option>
+                    <option value="price">Cheapest first</option>
+                    <option value="newest">Newest first</option>
+                </select>
+            </div>
+        </div>
+
+        {#if show === "reject"}
+            <p class="small muted">
+                Homes that didn't fit, each with the reason. Useful to see what your limits rule out.
+            </p>
+        {/if}
+
+        <div class="results-body">
+            {#if open}
+                {#key open}<ListingDrawer
+                        searchId={id}
+                        listingKey={open}
+                        onClose={() => (open = null)}
+                        onFeedback={feedback}
+                        {toast}
+                    />{/key}
             {/if}
-        </aside>
-
-        <section class="results">
-            <HuntBar {search} {job} {toast} onStarted={(started) => (job = started)} />
-
-            <div class="toolbar row between wrap">
-                <div class="tabs" role="tablist">
-                    <button role="tab" aria-selected={show === "match"} onclick={() => (show = "match")}>
-                        Matches <span class="num">{counts.match}</span>
-                    </button>
-                    <button role="tab" aria-selected={show === "maybe"} onclick={() => (show = "maybe")}>
-                        Maybe <span class="num">{counts.maybe}</span>
-                    </button>
-                    <button role="tab" aria-selected={show === "saved"} onclick={() => (show = "saved")}>Saved</button>
-                </div>
-                <div class="row">
-                    <select bind:value={sort} aria-label="Sort">
-                        <option value="score">Best first</option>
-                        <option value="price">Cheapest first</option>
-                        <option value="newest">Newest first</option>
-                    </select>
-                    <div class="segmented" role="group" aria-label="Layout">
-                        {#each ["split", "list", "map"] as option}
-                            <button aria-pressed={view === option} onclick={() => (view = option as any)}>
-                                {option}
-                            </button>
-                        {/each}
-                    </div>
-                </div>
-            </div>
-
-            <div class="results-body">
-                {#if view !== "list"}
-                    <MapView
-                        {points}
-                        destinations={search.draft.destinations}
-                        zones={search.draft.zones}
-                        selected={open}
-                        {drawing}
-                        onSelect={(key) => (open = key)}
-                        onDrawn={zoneDrawn}
-                    />
-                {/if}
-                {#if view !== "map"}
-                    <div class="cards">
-                        {#if cards.length === 0}
-                            <div class="empty small">
-                                {#if !job}
-                                    Describe what you want, then press “Hunt now”.
-                                {:else if job.status === "running" || job.status === "queued"}
-                                    Listings appear here as they are checked…
-                                {:else if show === "saved"}
-                                    Nothing saved yet.
-                                {:else}
-                                    Nothing here yet. Try the other tab, or loosen the wishlist.
-                                {/if}
-                            </div>
+            <div class="cards" hidden={!!open}>
+                {#if cards.length === 0}
+                    <div class="empty small">
+                        {#if hunting}
+                            Homes appear here as they are checked. The first ones usually take under a minute.
+                        {:else if show === "saved"}
+                            Nothing saved yet. Press “Save” on a home you like.
+                        {:else}
+                            Nothing here. Try another tab, or edit the search to loosen it.
                         {/if}
-                        {#each cards as card (card.key)}
-                            <ResultCard
-                                {card}
-                                selected={open === card.key}
-                                onOpen={() => (open = card.key)}
-                                onFeedback={(state) => feedback(card.key, state)}
-                            />
-                        {/each}
                     </div>
                 {/if}
+                {#each cards as card (card.key)}
+                    <ResultCard
+                        {card}
+                        selected={open === card.key}
+                        onOpen={() => (open = card.key)}
+                        onFeedback={(state) => feedback(card.key, state)}
+                    />
+                {/each}
             </div>
-        </section>
+            <div class="map-view">
+                <MapView
+                    homes={cards}
+                    destinations={search.draft.destinations}
+                    zones={search.draft.zones}
+                    selected={open}
+                    fitKey={show}
+                    onSelect={(key) => (open = key)}
+                />
+            </div>
+        </div>
     </div>
 
-    {#if open}
-        {#key open}
-            <ListingDrawer
-                searchId={id}
-                listingKey={open}
-                onClose={() => (open = null)}
-                onFeedback={feedback}
-                {toast}
-            />
-        {/key}
-    {/if}
-{:else}
-    <p class="page muted">Loading…</p>
+    <Dialog.Root bind:open={editing}>
+        <Dialog.Portal>
+            <Dialog.Overlay class="overlay" />
+            <Dialog.Content class="drawer">
+                <div class="drawer-head row between">
+                    <Dialog.Title class="drawer-title">Edit search</Dialog.Title>
+                    <Dialog.Close class="btn quiet">Close</Dialog.Close>
+                </div>
+                <Dialog.Description class="sr-only">
+                    Change what you are looking for, then hunt again.
+                </Dialog.Description>
+                {@render review(search)}
+                <button class="btn primary big" onclick={hunt} disabled={!search.ready || hunting}>
+                    Hunt again with these changes
+                </button>
+            </Dialog.Content>
+        </Dialog.Portal>
+    </Dialog.Root>
 {/if}

@@ -70,9 +70,6 @@
     {:else if searches.length === 0}
         <div class="empty">
             <h2>No searches yet</h2>
-            <p class="muted">
-                Start with something like “up to £2,000 a month, 30 minutes from my office, with a balcony”.
-            </p>
             <button class="btn primary" onclick={create}>Start a search</button>
         </div>
     {:else}
