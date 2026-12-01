@@ -979,60 +979,54 @@ details.panel[open] summary {
     font-size: var(--text-lg);
     font-weight: 700;
 }
-.gallery .hero {
-    position: relative;
-    background: #111;
-    border-radius: var(--radius);
-    overflow: hidden;
-    height: clamp(135px, 24dvh, 220px);
-}
-.gallery .hero img {
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-}
-.photo-note {
-    margin-top: var(--space-2);
-    padding: var(--space-2) var(--space-3);
-    background: var(--green-tint);
-    border-radius: var(--radius);
-}
-.thumbs {
-    display: flex;
+.gallery {
+    display: grid;
     gap: var(--space-2);
-    overflow-x: auto;
-    padding: var(--space-2) 0;
 }
-.thumb {
-    flex: none;
-    width: 56px;
-    height: 40px;
-    padding: 0;
-    border: 2px solid transparent;
-    border-radius: 4px;
-    overflow: hidden;
-    cursor: pointer;
+.photo-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(125px, 42%), 1fr));
+    gap: var(--space-2);
+}
+.gallery-tile {
     position: relative;
-    background: var(--line);
+    border: 0;
+    border-radius: var(--radius);
+    overflow: hidden;
+    padding: 0;
+    background: var(--paper);
+    cursor: pointer;
+    height: clamp(88px, 13dvh, 128px);
 }
-.thumb img {
+.gallery-tile img {
+    display: block;
     width: 100%;
     height: 100%;
     object-fit: cover;
 }
-.thumb.current {
-    border-color: var(--green);
+.gallery-tile .floorplan {
+    object-fit: contain;
 }
-.thumb.noted::after {
-    content: "";
+.gallery-tile span {
     position: absolute;
-    top: 4px;
-    right: 4px;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--green);
-    box-shadow: 0 0 0 2px white;
+    bottom: var(--space-1);
+    left: var(--space-1);
+    background: var(--paper);
+    border-radius: 4px;
+    padding: 0 var(--space-2);
+    font-size: var(--text-sm);
+}
+.gallery-image {
+    display: block;
+    margin-inline: auto;
+    max-width: 100%;
+    max-height: min(36dvh, 320px);
+    border-radius: var(--radius);
+}
+.photo-note {
+    padding: var(--space-2) var(--space-3);
+    background: var(--green-tint);
+    border-radius: var(--radius);
 }
 .facts {
     gap: var(--space-3);

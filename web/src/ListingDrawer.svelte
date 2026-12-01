@@ -1,7 +1,7 @@
 <script lang="ts">
     import { fly } from "svelte/transition";
     import { prefersReducedMotion } from "svelte/motion";
-    import { onMount } from "svelte";
+    import { onMount, tick } from "svelte";
     import { api, errorMessage, money, PORTALS, VERDICTS, type Judgement, type ListingDetail } from "./api";
     import { on } from "./live";
 
@@ -23,7 +23,9 @@
     let backButton: HTMLButtonElement;
     let gallery = $state<HTMLDivElement>();
     let detail = $state<ListingDetail | null>(null);
-    let photo = $state(0);
+    let selectedPhoto = $state<number | null>(null);
+    let allPhotos = $state(false);
+    let galleryBack = $state<HTMLButtonElement>();
     let note = $state("");
     let checking = $state(false);
 
@@ -54,6 +56,7 @@
     });
 
     let photos = $derived(detail?.listing.photos ?? []);
+    let photo = $derived(selectedPhoto === null || !photos.length ? null : Math.min(selectedPhoto, photos.length - 1));
     let notes = $derived(new Map((detail?.appraisal.photo_notes ?? []).map((n) => [n.photo, n.note])));
     let groups = $derived.by(() => {
         const all = detail?.appraisal.judgements ?? [];
@@ -76,10 +79,32 @@
         size: "Size",
     } as Record<string, string>;
 
+    function stepPhoto(by: number) {
+        if (photo !== null) selectedPhoto = (photo + by + photos.length) % photos.length;
+    }
+
+    async function inspectPhoto(index: number) {
+        selectedPhoto = index;
+        await tick();
+        galleryBack?.focus({ preventScroll: true });
+        gallery?.scrollIntoView({ block: "nearest" });
+    }
+
+    async function closePhoto() {
+        const previous = photo;
+        if (previous !== null && previous >= 4) allPhotos = true;
+        selectedPhoto = null;
+        await tick();
+        gallery?.querySelector<HTMLButtonElement>(`[data-photo="${previous}"]`)?.focus();
+    }
+
     function keys(event: KeyboardEvent) {
-        if (!(event.target instanceof Element) || !event.target.closest(".gallery") || !photos.length) return;
-        if (event.key === "ArrowRight") photo = (photo + 1) % photos.length;
-        if (event.key === "ArrowLeft") photo = (photo - 1 + photos.length) % photos.length;
+        if (photo === null || !(event.target instanceof Node) || !gallery?.contains(event.target)) return;
+        if (event.key === "ArrowRight") stepPhoto(1);
+        else if (event.key === "ArrowLeft") stepPhoto(-1);
+        else if (event.key === "Escape") closePhoto();
+        else return;
+        event.preventDefault();
     }
 
     async function checkNow() {
@@ -101,8 +126,7 @@
 
     function showPhoto(judgement: Judgement) {
         if (!judgement.photo || judgement.photo > photos.length) return;
-        photo = judgement.photo - 1;
-        gallery?.scrollIntoView({ block: "nearest" });
+        inspectPhoto(judgement.photo - 1);
     }
 </script>
 
@@ -168,45 +192,57 @@
             </section>
             <div class="gallery" bind:this={gallery}>
                 {#if photos.length}
-                    <div class="hero">
-                        <img src={photos[photo].url} alt={`Photo ${photo + 1}`} />
-                        {#if photos.length > 1}
-                            <button
-                                class="photo-nav prev"
-                                aria-label="Previous photo"
-                                onclick={() => (photo = (photo - 1 + photos.length) % photos.length)}
-                            >
-                                ‹
-                            </button>
-                            <button
-                                class="photo-nav next"
-                                aria-label="Next photo"
-                                onclick={() => (photo = (photo + 1) % photos.length)}
-                            >
-                                ›
-                            </button>
-                        {/if}
-                        <span class="photo-count small">
-                            {photos[photo].kind === "floorplan" ? "Floorplan" : "Photo"}
-                            {photo + 1} of {photos.length}
-                        </span>
-                    </div>
-                    {#if notes.get(photo + 1)}<p class="photo-note small">
-                            Assistant: {notes.get(photo + 1)}
-                        </p>{/if}
-                    <div class="thumbs">
-                        {#each photos as item, i}
-                            <button
-                                class="thumb"
-                                class:current={i === photo}
-                                class:noted={notes.has(i + 1)}
-                                onclick={() => (photo = i)}
-                                aria-label={`Show photo ${i + 1}`}
-                            >
-                                <img src={item.url} alt="" loading="lazy" />
-                            </button>
-                        {/each}
-                    </div>
+                    {#if photo === null}
+                        <div class="row between">
+                            <h3>Photos <span class="muted small">({photos.length})</span></h3>
+                            {#if photos.length > 4}
+                                <button class="btn quiet" onclick={() => (allPhotos = !allPhotos)}>
+                                    {allPhotos ? "Show fewer" : `Show all ${photos.length}`}
+                                </button>
+                            {/if}
+                        </div>
+                        <div class="photo-grid">
+                            {#each allPhotos ? photos : photos.slice(0, 4) as item, i}
+                                <button
+                                    class="gallery-tile"
+                                    data-photo={i}
+                                    onclick={() => inspectPhoto(i)}
+                                    aria-label={`View ${item.kind === "floorplan" ? "floorplan" : "photo"} ${i + 1}`}
+                                >
+                                    <img
+                                        src={item.url}
+                                        alt=""
+                                        class:floorplan={item.kind === "floorplan"}
+                                        loading="lazy"
+                                    />
+                                    {#if item.kind === "floorplan"}<span>Floorplan</span>{/if}
+                                </button>
+                            {/each}
+                        </div>
+                    {:else}
+                        {@const item = photos[photo]}
+                        <div class="photo-controls row between wrap">
+                            <button class="btn quiet" bind:this={galleryBack} onclick={closePhoto}>← Photos</button>
+                            <span class="small muted" aria-live="polite">
+                                {item.kind === "floorplan" ? "Floorplan" : "Photo"}
+                                {photo + 1} of {photos.length}
+                            </span>
+                            {#if photos.length > 1}
+                                <div class="row">
+                                    <button class="btn" aria-label="Previous photo" onclick={() => stepPhoto(-1)}>
+                                        ‹
+                                    </button>
+                                    <button class="btn" aria-label="Next photo" onclick={() => stepPhoto(1)}>›</button>
+                                </div>
+                            {/if}
+                        </div>
+                        <img
+                            class="gallery-image"
+                            src={item.url}
+                            alt={`${item.kind === "floorplan" ? "Floorplan" : "Photo"} ${photo + 1} of ${listing.title || listing.address}`}
+                        />
+                        {#if notes.get(photo + 1)}<p class="photo-note small">{notes.get(photo + 1)}</p>{/if}
+                    {/if}
                 {:else}
                     <p class="muted">No photos.</p>
                 {/if}
