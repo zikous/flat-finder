@@ -260,8 +260,9 @@ ul {
     align-self: flex-start;
     width: fit-content;
     max-width: 100%;
-    padding: var(--space-1) var(--space-3);
-    font-size: var(--text-sm);
+    min-height: 44px;
+    padding: var(--space-2) var(--space-4);
+    font-size: var(--text-base);
     color: var(--green-dark);
     white-space: normal;
     overflow-wrap: anywhere;
@@ -365,6 +366,15 @@ legend {
 }
 
 /* ---- Home ---- */
+.home-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-3) var(--space-4);
+}
+.home-heading p {
+    grid-column: 1 / -1;
+}
 .empty {
     padding: var(--space-6);
     text-align: center;
@@ -384,7 +394,7 @@ legend {
     gap: var(--space-3);
 }
 .search-card {
-    display: flex;
+    display: grid;
     gap: var(--space-4);
     align-items: center;
     padding: var(--space-4);
@@ -397,9 +407,10 @@ legend {
     font-size: var(--text-lg);
     color: var(--ink);
     text-decoration: none;
+    overflow-wrap: anywhere;
 }
 .search-card p {
-    margin-top: var(--space-1);
+    margin-top: var(--space-2);
 }
 
 /* ---- Search page: describe and check ---- */
@@ -474,9 +485,12 @@ details.panel[open] summary {
     padding: var(--space-4) var(--space-5) 0;
 }
 .results-head {
-    display: flex;
-    align-items: flex-end;
-    gap: var(--space-4);
+    display: grid;
+    gap: var(--space-3);
+}
+.results-head h1,
+.page h1 {
+    overflow-wrap: anywhere;
 }
 .clamp {
     display: -webkit-box;

@@ -55,14 +55,12 @@
 </script>
 
 <div class="page narrow stack">
-    <div class="row between">
-        <div>
-            <h1>Your searches</h1>
-            <p class="muted">
-                Describe a home in your own words. Flat Finder searches the portals and checks every listing for you.
-            </p>
-        </div>
+    <div class="home-heading">
+        <h1>Your searches</h1>
         <button class="btn primary" onclick={create}>New search</button>
+        <p class="muted">
+            Describe a home in your own words. Flat Finder searches the portals and checks every listing for you.
+        </p>
     </div>
 
     {#if searches === null}
@@ -70,7 +68,6 @@
     {:else if searches.length === 0}
         <div class="empty">
             <h2>No searches yet</h2>
-            <button class="btn primary" onclick={create}>Start a search</button>
         </div>
     {:else}
         <ul class="search-list">
@@ -99,8 +96,9 @@
                             <span class="muted">{lastHunt(search)}</span>
                         </p>
                     </div>
-                    <div class="row">
+                    <div class="row wrap">
                         <a class="btn" href={`#/search/${search.id}`}>Open</a>
+                        <a class="btn" href={`#/search/${search.id}/edit`}>Edit</a>
                         <button
                             class="btn quiet"
                             onclick={() => {

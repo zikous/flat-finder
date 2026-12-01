@@ -14,7 +14,7 @@
     import WishlistForm from "./WishlistForm.svelte";
 
     type Toast = (text: string, kind?: "info" | "good" | "bad") => void;
-    let { id, toast }: { id: number; toast: Toast } = $props();
+    let { id, edit, toast }: { id: number; edit: boolean; toast: Toast } = $props();
 
     let search = $state<Search | null>(null);
     let job = $state<Job | null>(null);
@@ -104,7 +104,7 @@
     $effect(() => {
         show;
         sort;
-        if (step === "results") loadResults();
+        if (!edit && step === "results") loadResults();
     });
 
     async function hunt() {
@@ -153,6 +153,20 @@
 
 {#if !search}
     <p class="page muted">Loading…</p>
+{:else if edit}
+    <div class="page narrow stack">
+        <a class="btn compact" href="#/">← All searches</a>
+        <h1>Edit {search.name}</h1>
+        <WishlistForm
+            {search}
+            onChange={(next) => {
+                updated(next);
+                location.hash = `#/search/${id}`;
+                toast("Search details saved", "good");
+            }}
+            {toast}
+        />
+    </div>
 {:else if step === "describe"}
     <div class="page narrow stack">
         <a class="btn compact" href="#/">← All searches</a>
@@ -181,12 +195,14 @@
 {:else}
     <div class="results-page">
         <header class="results-head">
-            <div class="grow">
+            <div class="row between wrap">
                 <a class="btn compact" href="#/">← All searches</a>
+                <button class="btn" onclick={() => (editing = true)}>Edit search</button>
+            </div>
+            <div>
                 <h1>{search.name}</h1>
                 {#if search.summary}<p class="small muted clamp">{search.summary}</p>{/if}
             </div>
-            <button class="btn" onclick={() => (editing = true)}>Edit search</button>
         </header>
 
         <HuntBar {search} {job} {toast} onStarted={(started) => (job = started)} />
