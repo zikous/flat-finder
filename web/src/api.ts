@@ -1,180 +1,221 @@
-// Every HTTP call to the Python server lives here.
+// The shapes the server sends, and one function per API call.
 
-export interface Preference {
+export type Point = { lat: number; lon: number };
+export type Mode = "transit" | "cycle" | "walk";
+export type WishKind = "must" | "nice" | "avoid";
+export type Verdict = "match" | "maybe" | "reject";
+
+export type Destination = {
+    id: string;
+    label: string;
+    query: string;
+    point: Point | null;
+    max_km: number | null;
+    max_minutes: number | null;
+    mode: Mode;
+    tolerance_pct: number;
+};
+
+export type Zone = { id: string; label: string; geometry: GeoJSON.Geometry | null; avoid: boolean };
+
+export type Wish = {
+    id: string;
     text: string;
-    strength: "must" | "nice";
+    kind: WishKind;
     weight: number;
-}
+    look_in: ("text" | "photos")[];
+};
 
-export interface Criteria {
-    max_rent: number | null;
-    min_rent: number | null;
-    min_bedrooms: number | null;
-    max_bedrooms: number | null;
-    property_type: string;
-    furnishing: string;
-    available_from: string | null;
-    available_by: string | null;
-    location: string | null;
-    all_london: boolean;
-    max_distance_km: number | null;
-    excluded_areas: string[];
-    must_haves: string[];
-    deal_breakers: string[];
-    preferences: Preference[];
-    lifestyle_notes: string | null;
-    room_search: boolean;
-    strict_distance: boolean;
-}
+export type Wishlist = {
+    budget: { max: number | null; min: number | null; tolerance_pct: number };
+    bedrooms: { min: number | null; max: number | null };
+    kinds: ("flat" | "house" | "studio")[];
+    furnishing: "furnished" | "unfurnished" | "any";
+    move_in_by: string | null;
+    destinations: Destination[];
+    zones: Zone[];
+    wishes: Wish[];
+    rooms: boolean;
+};
 
-export interface Issue {
+export type Question = {
+    id: string;
     field: string;
-    kind: string;
-    question: string;
+    text: string;
+    why: string;
+    kind: "number" | "choice" | "multi" | "place" | "date" | "text" | "yesno";
+    options: string[];
+    suggested: string | null;
     blocking: boolean;
-}
+};
 
-export interface SourceState {
-    status: "scanning" | "done" | "blocked" | "broken";
-    count: number;
+export type PortalProgress = {
+    label: string;
+    status: "scanning" | "done" | "blocked" | "problem";
+    found: number;
+    areas_done: number;
+    areas_total: number;
     complete: boolean;
     message: string;
-}
+};
 
-export interface Progress {
-    stage: string;
-    sources: Record<string, SourceState>;
-    warnings: string[];
-    evaluated: number;
-    to_evaluate: number;
-    new: number;
-    price_drops: number;
-}
+export type HuntProgress = {
+    stage?: "areas" | "scanning" | "checking" | "done";
+    areas?: string[];
+    portals?: Record<string, PortalProgress>;
+    facts?: { placed: number; opened: number; trips: number; read: number };
+    checked?: { seen: number; rejected: number; finished: number; skipped: number };
+    budget?: { pages: number; readings: number };
+    assistant_problem?: string | null;
+    matches?: number;
+    maybes?: number;
+    eta_seconds?: number | null;
+};
 
-export interface Run {
+export type Job = {
     id: number;
-    search_id: number;
-    status: string;
-    trigger: string;
-    started_at: string;
-    finished_at: string | null;
-    progress: Progress;
+    kind: string;
+    payload: Record<string, any>;
+    status: "queued" | "running" | "done" | "failed" | "cancelled" | "interrupted";
+    trigger: "user" | "watch" | "background";
+    progress: HuntProgress;
+    result: Record<string, any> | null;
     error: string | null;
-}
+    created_at: string;
+    started_at: string | null;
+    finished_at: string | null;
+};
 
-export interface Watch {
+export type Watch = {
+    search_id: number;
     interval_minutes: number;
     active_start: string | null;
     active_end: string | null;
-    enabled: number;
     last_run: string | null;
     next_run: string | null;
-    baseline_done: number;
-}
+};
 
-export interface Search {
+export type Search = {
     id: number;
     name: string;
     brief: string;
-    draft: Criteria;
-    criteria: Criteria | null;
-    version: number;
-    threshold: number;
-    counts: { match: number; maybe: number; reject: number };
-    watch: Watch | null;
-    latest_run: Run | null;
-    active_run_id: number | null;
-    notifications: { id: number; kind: string; message: string; created_at: string }[];
-    updated_at: string;
-}
-
-export interface BriefResult {
-    search: Search;
+    draft: Wishlist;
+    wishlist: Wishlist | null;
+    questions: Question[];
     summary: string;
-    issues: Issue[];
-    blocking: Issue | null;
+    threshold: number;
+    version: number;
+    updated_at: string;
     ready: boolean;
-}
+    counts: Record<Verdict, number>;
+    watch: Watch | null;
+    unseen_alerts: number;
+    hunt: Job | null;
+    changes?: string[];
+};
 
-export interface ResultCard {
+export type Card = {
     key: string;
     portal: string;
     url: string;
     title: string;
     address: string;
-    area: string;
-    price_pcm: number;
+    rent_pcm: number | null;
     bedrooms: number | null;
-    photos: string[]; // every photo of the listing, first one is the cover
-    added: string | null;
-    first_seen: string;
-    verdict: "match" | "maybe" | "reject";
+    photos: string[];
+    point: Point | null;
+    verdict: Verdict;
     score: number;
     headline: string;
-    distance_km: number | null;
-    state: "none" | "saved" | "dismissed";
-    removed: boolean;
-    price_drop: { from: number; to: number } | null;
-}
+    complete: boolean;
+    travel: string[];
+    caveats: string[];
+    state?: "saved" | "dismissed" | "none";
+    note?: string;
+    removed?: boolean;
+    first_seen?: string;
+    price_drop?: number;
+    search_id?: number;
+    search_name?: string;
+};
 
-export interface ShortlistCard extends ResultCard {
+export type Judgement = {
+    criterion: string;
+    label: string;
+    group: "price" | "location" | "wishes" | "freshness" | "size" | "filters";
+    outcome: "pass" | "stretch" | "fail" | "unknown";
+    value: number;
+    confidence: number;
+    reason: string;
+    evidence: string;
+    photo: number | null;
+    hard: boolean;
+};
+
+export type Appraisal = {
+    verdict: Verdict;
+    score: number;
+    headline: string;
+    judgements: Judgement[];
+    parts: { group: string; value: number; weight: number; confidence: number }[];
+    reasons: string[];
+    caveats: string[];
+    risks: string[];
+    photo_notes: { photo: number; note: string }[];
+    condition: string;
+    complete: boolean;
+};
+
+export type Listing = {
+    portal: string;
+    url: string;
+    title: string;
+    address: string;
+    rent_pcm: number | null;
+    bedrooms: number | null;
+    bathrooms: number | null;
+    kind: string | null;
+    furnishing: string | null;
+    available: string | null;
+    size_sqft: number | null;
+    description: string;
+    features: string[];
+    photos: { url: string; kind: "photo" | "floorplan" }[];
+    place: { point: Point | null; precision: string; postcode: string | null; district: string | null };
+    added: string | null;
+    detailed: boolean;
+};
+
+export type ListingDetail = {
+    listing: Listing;
+    appraisal: Appraisal;
+    card: Card;
+    price_history: { rent: number; seen_at: string }[];
+    feedback: { state: "saved" | "dismissed" | "none"; note: string };
+};
+
+export type MapPoint = { key: string; point: Point; verdict: Verdict; score: number; rent_pcm: number | null };
+export type Suggestion = { label: string; detail: string; point: Point };
+export type Alert = {
+    id: number;
     search_id: number;
-    search_name: string;
-}
-
-export interface Evidence {
-    preference: string;
-    status: "met" | "unmet" | "unknown";
-    quote: string;
-    source: "text" | "photo"; // whether the evidence is in the description or a photo
-    photo: number | null; // for photo evidence, which photo (1 is the first)
-}
-
-export interface PhotoNote {
-    photo: number; // 1 is the first
-    note: string;
-}
-
-export interface Detail {
-    card: ResultCard;
-    listing: {
-        description: string;
-        features: string[];
-        photos: string[];
-        url: string;
-        address: string;
-        title: string;
-        portal: string;
-        furnishing: string | null;
-        available: string | null;
-        property_type: string | null;
-        bedrooms: number | null;
-        price_pcm: number;
-    };
-    verdict: {
-        score: number;
-        breakdown: Record<string, number>;
-        reasons: string[];
-        risks: string[];
-        evidence: Evidence[];
-        photo_notes: PhotoNote[];
-        distance_km: number | null;
-        headline: string;
-    };
-    price_history: { price: number; seen_at: string }[];
-    feedback: { state: string; note: string };
-}
-
-export interface AssistantStatus {
+    listing_key: string | null;
+    kind: string;
+    message: string;
+    seen: number;
+    created_at: string;
+};
+export type AssistantStatus = {
     active: string;
-    live: number;
+    working: number;
     problem: string | null;
-    providers: { name: string; label: string; installed: boolean; active: boolean }[];
-}
+    tools: { name: string; label: string; installed: boolean }[];
+};
 
 export class ApiError extends Error {
     constructor(
         message: string,
+        public status = 0,
         public retry = false,
     ) {
         super(message);
@@ -185,45 +226,74 @@ export function errorMessage(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-    const response = await fetch(path, {
-        method,
-        headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-        body: body === undefined ? undefined : JSON.stringify(body),
-    });
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+    let response: Response;
+    try {
+        response = await fetch(`/api${path}`, {
+            method,
+            headers: body === undefined ? {} : { "Content-Type": "application/json" },
+            body: body === undefined ? undefined : JSON.stringify(body),
+        });
+    } catch {
+        throw new ApiError("Can't reach Flat Finder. Is it still running?", 0, true);
+    }
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
-        throw new ApiError(data.detail ?? `Request failed (${response.status})`, Boolean(data.retry));
+        const detail = typeof data.detail === "string" ? data.detail : "Something went wrong";
+        throw new ApiError(detail, response.status, Boolean(data.retry));
     }
     return data as T;
 }
 
-const base = (id: number) => `/api/searches/${id}`;
+const enc = encodeURIComponent;
 
 export const api = {
-    assistant: () => request<AssistantStatus>("GET", "/api/assistant"),
-    selectAssistant: (provider: string) => request<AssistantStatus>("PUT", "/api/assistant", { provider }),
-    listSearches: () => request<Search[]>("GET", "/api/searches"),
-    createSearch: () => request<Search>("POST", "/api/searches"),
-    shortlist: () => request<ShortlistCard[]>("GET", "/api/shortlist"),
-    deleteSearch: (id: number) => request<unknown>("DELETE", base(id)),
-    readBrief: (id: number, brief: string) => request<BriefResult>("POST", `${base(id)}/brief`, { brief }),
-    reply: (id: number, text: string) => request<BriefResult>("POST", `${base(id)}/reply`, { text }),
-    setCriteria: (id: number, criteria: Criteria) => request<BriefResult>("PUT", `${base(id)}/criteria`, criteria),
-    rename: (id: number, name: string) => request<Search>("PUT", `${base(id)}/name`, { name }),
-    startRun: (id: number) => request<{ run_id: number; already_running: boolean }>("POST", `${base(id)}/runs`),
-    cancelRun: (id: number) => request<{ cancelled: boolean }>("POST", `${base(id)}/cancel`),
-    getRun: (runId: number) => request<Run>("GET", `/api/runs/${runId}`),
-    results: (id: number) => request<ResultCard[]>("GET", `${base(id)}/results`),
-    clearResults: (id: number) => request<unknown>("DELETE", `${base(id)}/results`),
-    detail: (id: number, key: string) => request<Detail>("GET", `${base(id)}/listing?key=${encodeURIComponent(key)}`),
-    feedback: (id: number, key: string, state?: string, note?: string) =>
-        request<{ state: string; note: string }>("PUT", `${base(id)}/feedback?key=${encodeURIComponent(key)}`, {
-            state,
-            note,
-        }),
-    startWatch: (id: number, interval_minutes: number, active_start: string | null, active_end: string | null) =>
-        request<Watch>("PUT", `${base(id)}/watch`, { interval_minutes, active_start, active_end }),
-    stopWatch: (id: number) => request<unknown>("DELETE", `${base(id)}/watch`),
-    eventsUrl: (id: number) => `${base(id)}/events`,
+    searches: () => call<Search[]>("GET", "/searches"),
+    search: (id: number) => call<Search>("GET", `/searches/${id}`),
+    createSearch: (name = "New search") => call<Search>("POST", "/searches", { name }),
+    changeSearch: (id: number, changes: { name?: string; threshold?: number }) =>
+        call<Search>("PATCH", `/searches/${id}`, changes),
+    deleteSearch: (id: number) => call<unknown>("DELETE", `/searches/${id}`),
+
+    readBrief: (id: number, brief: string) => call<Search>("POST", `/searches/${id}/brief`, { brief }),
+    answer: (id: number, answers: Record<string, string>, note = "") =>
+        call<Search>("POST", `/searches/${id}/answers`, { answers, note }),
+    saveWishlist: (id: number, wishlist: Wishlist) => call<Search>("PUT", `/searches/${id}/wishlist`, wishlist),
+    suggestPlaces: (q: string) => call<Suggestion[]>("GET", `/places?q=${enc(q)}`),
+
+    startHunt: (id: number) => call<Job>("POST", `/searches/${id}/hunt`),
+    cancelHunt: (id: number) => call<{ cancelled: boolean }>("DELETE", `/searches/${id}/hunt`),
+
+    results: (
+        id: number,
+        params: { verdicts: Verdict[]; sort: string; saved_only?: boolean; include_dismissed?: boolean },
+    ) => {
+        const query = new URLSearchParams({ sort: params.sort, limit: "200" });
+        params.verdicts.forEach((verdict) => query.append("verdict", verdict));
+        if (params.saved_only) query.set("saved_only", "true");
+        if (params.include_dismissed) query.set("include_dismissed", "true");
+        return call<{ counts: Record<Verdict, number>; items: Card[] }>("GET", `/searches/${id}/results?${query}`);
+    },
+    mapPoints: (id: number) => call<MapPoint[]>("GET", `/searches/${id}/map`),
+    listing: (id: number, key: string) => call<ListingDetail>("GET", `/searches/${id}/listings/${enc(key)}`),
+    checkNow: (id: number, key: string) => call<Job>("POST", `/searches/${id}/listings/${enc(key)}/check`),
+    feedback: (id: number, key: string, change: { state?: string; note?: string }) =>
+        call<{ state: string; note: string }>("PUT", `/searches/${id}/listings/${enc(key)}/feedback`, change),
+
+    watch: (id: number, interval_minutes: number) => call<Watch>("PUT", `/searches/${id}/watch`, { interval_minutes }),
+    unwatch: (id: number) => call<unknown>("DELETE", `/searches/${id}/watch`),
+    alerts: () => call<{ items: Alert[]; unseen: Record<string, number> }>("GET", "/alerts"),
+    alertsSeen: () => call<unknown>("POST", "/alerts/seen"),
+
+    assistant: () => call<AssistantStatus>("GET", "/assistant"),
+    selectAssistant: (name: string) => call<AssistantStatus>("PUT", "/assistant", { name }),
+};
+
+export const money = (amount: number | null | undefined) =>
+    amount == null ? "—" : `£${Math.round(amount).toLocaleString("en-GB")}`;
+
+export const PORTALS: Record<string, string> = {
+    rightmove: "Rightmove",
+    onthemarket: "OnTheMarket",
+    spareroom: "SpareRoom",
 };
