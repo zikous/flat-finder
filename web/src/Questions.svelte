@@ -88,7 +88,7 @@
             />
         {/if}
         {#if question.suggested && !answers[question.field]}
-            <button type="button" class="link small" onclick={() => (answers[question.field] = question.suggested!)}>
+            <button type="button" class="btn compact" onclick={() => (answers[question.field] = question.suggested!)}>
                 Use “{question.suggested}”
             </button>
         {/if}

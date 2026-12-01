@@ -101,7 +101,7 @@
 
 <section class="sheet" aria-label="Listing details">
     <div class="drawer-head stack">
-        <button class="link" onclick={onClose}>← Back to listings</button>
+        <button class="btn compact" onclick={onClose}>← Back to listings</button>
         <h2>{detail ? detail.listing.title || detail.listing.address : "Listing"}</h2>
     </div>
     {#if !detail}
@@ -209,7 +209,7 @@
                                     {#if judgement.evidence}
                                         <p class="small evidence">
                                             {#if judgement.photo}
-                                                <button class="link" onclick={() => showPhoto(judgement)}>
+                                                <button class="btn compact" onclick={() => showPhoto(judgement)}>
                                                     {judgement.evidence}
                                                 </button>
                                             {:else}“{judgement.evidence}”{/if}

@@ -313,7 +313,7 @@
                 onSelect={() => {}}
                 onDrawn={addGeometry}
             />
-            <button class="link" onclick={() => (drawing = null)}>Cancel drawing</button>
+            <button class="btn compact" onclick={() => (drawing = null)}>Cancel drawing</button>
         {/if}
     </fieldset>
 

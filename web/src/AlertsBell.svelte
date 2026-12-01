@@ -30,7 +30,7 @@
                 <ul>
                     {#each alerts as alert (alert.id)}
                         <li class:unread={!alert.seen}>
-                            <a href={`#/search/${alert.search_id}`}>{alert.message}</a>
+                            <a class="btn compact" href={`#/search/${alert.search_id}`}>{alert.message}</a>
                             <span class="muted small">{when(alert.created_at)}</span>
                         </li>
                     {/each}

@@ -256,15 +256,19 @@ ul {
     opacity: 0.5;
     cursor: not-allowed;
 }
-.link {
-    font: inherit;
-    background: none;
-    border: 0;
-    padding: 0;
-    color: var(--green);
-    text-decoration: underline;
-    cursor: pointer;
+.btn.compact {
+    align-self: flex-start;
+    width: fit-content;
+    max-width: 100%;
+    padding: var(--space-1) var(--space-3);
+    font-size: var(--text-sm);
+    color: var(--green-dark);
+    white-space: normal;
+    overflow-wrap: anywhere;
     text-align: left;
+}
+.btn.compact:hover {
+    background: var(--green-tint);
 }
 .icon {
     font: inherit;
@@ -1003,8 +1007,9 @@ details summary {
     border-radius: var(--radius);
     box-shadow: var(--shadow);
 }
-.toast a {
-    color: white;
+.toast .btn {
+    align-self: center;
+    flex-shrink: 0;
 }
 .toast.good {
     background: var(--green);

@@ -134,7 +134,7 @@
     <div class="panel stack">
         <div class="row between">
             <h2>Here's what I understood</h2>
-            <button class="link small" onclick={() => (details = !details)}>
+            <button class="btn compact" onclick={() => (details = !details)}>
                 {details ? "Hide details" : "Change details"}
             </button>
         </div>
@@ -155,18 +155,18 @@
     <p class="page muted">Loading…</p>
 {:else if step === "describe"}
     <div class="page narrow stack">
-        <a class="link small" href="#/">← All searches</a>
+        <a class="btn compact" href="#/">← All searches</a>
         {#if manual}
-            <button class="link" onclick={() => (manual = false)}>← Back to description</button>
+            <button class="btn compact" onclick={() => (manual = false)}>← Back to description</button>
             <WishlistForm {search} onChange={updated} {toast} />
         {:else}
             <Describe {search} onChange={updated} />
-            <button class="link" onclick={() => (manual = true)}>Fill in the search details myself</button>
+            <button class="btn compact" onclick={() => (manual = true)}>Fill in the search details myself</button>
         {/if}
     </div>
 {:else if step === "review"}
     <div class="page narrow stack review-page">
-        <a class="link small" href="#/">← All searches</a>
+        <a class="btn compact" href="#/">← All searches</a>
         <div class="steps small"><span>1. Describe</span><strong>2. Check</strong><span>3. Homes</span></div>
         <div class="review-scroll stack">{@render review(search)}</div>
         <div class="go">
@@ -182,7 +182,7 @@
     <div class="results-page">
         <header class="results-head">
             <div class="grow">
-                <a class="link small" href="#/">← All searches</a>
+                <a class="btn compact" href="#/">← All searches</a>
                 <h1>{search.name}</h1>
                 {#if search.summary}<p class="small muted clamp">{search.summary}</p>{/if}
             </div>

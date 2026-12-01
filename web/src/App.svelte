@@ -87,7 +87,8 @@
 <div class="toasts" role="status" aria-live="polite">
     {#each toasts as item (item.id)}
         <div class="toast {item.kind}">
-            {#if item.href}<a href={item.href}>{item.text}</a>{:else}{item.text}{/if}
+            <span>{item.text}</span>
+            {#if item.href}<a class="btn compact" href={item.href}>Open search</a>{/if}
             <button class="icon" aria-label="Dismiss" onclick={() => (toasts = toasts.filter((t) => t.id !== item.id))}>
                 ×
             </button>
