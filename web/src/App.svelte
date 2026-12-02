@@ -68,12 +68,7 @@
 </script>
 
 <header class="topbar">
-    <a class="brand" href="#/">
-        <span class="logo" aria-hidden="true">
-            <svg viewBox="0 0 24 24"><path d="M4 11.5L12 5l8 6.5V20h-5v-5h-6v5H4z" /></svg>
-        </span>
-        Flat Finder
-    </a>
+    <a class="brand" href="#/">flat<span>finder</span></a>
     <span class="spacer"></span>
     <AlertsBell bind:unseen />
     <AssistantPicker />

@@ -71,9 +71,11 @@
 
 <div class="home">
     <section class="hero">
-        <h1>Find your next home</h1>
+        <span class="eyebrow">Homes to rent across the UK</span>
+        <h1>Find your next rental</h1>
         <p class="lead">
-            Describe it in your own words. We search Rightmove, OnTheMarket and SpareRoom and check every home for you.
+            Describe the place you want to rent in your own words. We search Rightmove, OnTheMarket and SpareRoom and
+            check every home for you.
         </p>
         <form
             class="composer"

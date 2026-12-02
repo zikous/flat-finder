@@ -1,15 +1,16 @@
 <script lang="ts">
-    // The homes found, beside the map: a filter per verdict, a sort, the cards, and one home opened in place.
+    // The homes found, beside the map: which verdicts to show (any mix), saved only, a sort, the cards, and one
+    // home opened in place.
     import type { Card, Verdict } from "./api";
     import ListingDrawer from "./ListingDrawer.svelte";
     import ResultCard from "./ResultCard.svelte";
 
-    type Filter = Verdict | "saved";
     let {
         searchId,
         cards,
         counts,
-        show = $bindable(),
+        verdicts = $bindable(),
+        savedOnly = $bindable(),
         sort = $bindable(),
         open,
         hunting,
@@ -21,7 +22,8 @@
         searchId: number;
         cards: Card[];
         counts: Record<Verdict, number>;
-        show: Filter;
+        verdicts: Verdict[];
+        savedOnly: boolean;
         sort: "score" | "price" | "newest";
         open: string | null;
         hunting: boolean;
@@ -31,12 +33,19 @@
         toast: (text: string, kind?: "info" | "good" | "bad") => void;
     } = $props();
 
-    const FILTERS: [Filter, string][] = [
+    const FILTERS: [Verdict, string][] = [
         ["match", "Matches"],
         ["maybe", "Maybe"],
         ["reject", "Refused"],
-        ["saved", "Saved"],
     ];
+
+    // At least one stays on: switching off the last one would only ever show an empty list.
+    function toggle(verdict: Verdict) {
+        const on = verdicts.includes(verdict);
+        if (on && verdicts.length === 1) return;
+        verdicts = on ? verdicts.filter((v) => v !== verdict) : [...verdicts, verdict];
+        onClose();
+    }
 </script>
 
 {#if open}
@@ -46,24 +55,32 @@
 {:else}
     <div class="homes">
         <div class="homes-head">
-            <div class="tabs" role="tablist" aria-label="Show">
+            <div class="filters" role="group" aria-label="Show">
                 {#each FILTERS as [value, label]}
                     <button
-                        role="tab"
-                        class="tab {value}"
-                        aria-selected={show === value}
-                        onclick={() => {
-                            show = value;
-                            onClose();
-                        }}
+                        class="filter {value}"
+                        aria-pressed={verdicts.includes(value)}
+                        onclick={() => toggle(value)}
                     >
+                        <span class="check" aria-hidden="true"></span>
                         {label}
-                        {#if value !== "saved"}<span class="count num">{counts[value]}</span>{/if}
+                        <span class="count num">{counts[value]}</span>
                     </button>
                 {/each}
             </div>
             <div class="homes-sub">
                 <span class="muted small">{cards.length} home{cards.length === 1 ? "" : "s"}</span>
+                <span class="spacer"></span>
+                <button
+                    class="btn ghost compact saved-toggle"
+                    aria-pressed={savedOnly}
+                    onclick={() => (savedOnly = !savedOnly)}
+                >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path fill={savedOnly ? "currentColor" : "none"} d="M6 4h12v17l-6-4-6 4z" />
+                    </svg>
+                    Saved
+                </button>
                 <label class="sort small">
                     <span class="muted">Sort</span>
                     <select bind:value={sort}>
@@ -79,7 +96,7 @@
                 {#if hunting}
                     {#each [1, 2, 3] as _}<div class="skeleton-card"></div>{/each}
                 {:else}
-                    <p class="empty">{show === "saved" ? "Nothing saved yet." : "Nothing here yet."}</p>
+                    <p class="empty">{savedOnly ? "Nothing saved among these yet." : "Nothing here yet."}</p>
                 {/if}
             {/if}
             {#each cards as card (card.key)}

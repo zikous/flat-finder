@@ -100,7 +100,7 @@
                 source: "homes",
                 filter: ["has", "point_count"],
                 paint: {
-                    "circle-color": "#0e7a53",
+                    "circle-color": "#475467", // neutral: a cluster can mix verdicts
                     "circle-opacity": 0.9,
                     "circle-stroke-color": "#ffffff",
                     "circle-stroke-width": 2,

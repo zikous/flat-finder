@@ -2,7 +2,7 @@
     // A search: one map, always in the same place, and a panel beside it that shows either the criteria or the
     // homes found. Only the panel changes between the two, so nothing on the page jumps around.
     import { onMount, tick } from "svelte";
-    import { fade, fly } from "svelte/transition";
+    import { fly } from "svelte/transition";
     import { api, errorMessage, STAGES, type Card, type Job, type Search, type Verdict } from "./api";
     import CriteriaPanel from "./CriteriaPanel.svelte";
     import { Draft } from "./draft.svelte";
@@ -21,7 +21,8 @@
     let job = $state<Job | null>(null);
     let cards = $state<Card[]>([]);
     let counts = $state<Record<Verdict, number>>({ match: 0, maybe: 0, reject: 0 });
-    let show = $state<Verdict | "saved">("match");
+    let verdicts = $state<Verdict[]>(["match", "maybe"]); // which homes are listed and on the map
+    let savedOnly = $state(false);
     let sort = $state<"score" | "price" | "newest">("score");
     let open = $state<string | null>(null);
     let mode = $state<"criteria" | "homes">("criteria");
@@ -65,16 +66,13 @@
         returnFocus?.focus({ preventScroll: true });
     }
 
-    let filterChosen = false;
     let resultsRequest = 0;
     async function loadResults() {
         const request = ++resultsRequest;
-        const verdicts: Verdict[] = show === "saved" ? ["match", "maybe"] : [show];
-        const results = await api.results(id, { verdicts, sort, saved_only: show === "saved" }).catch(() => null);
+        const results = await api.results(id, { verdicts, sort, saved_only: savedOnly }).catch(() => null);
         if (!results || request !== resultsRequest) return;
         cards = results.items;
         counts = results.counts;
-        if (!filterChosen && show === "match" && !counts.match && counts.maybe) show = "maybe";
     }
 
     onMount(() => {
@@ -114,9 +112,9 @@
     });
 
     $effect(() => {
-        show;
+        verdicts;
         sort;
-        filterChosen ||= show !== "match";
+        savedOnly;
         loadResults();
     });
 
@@ -255,7 +253,7 @@
                 {reach}
                 selected={open}
                 {drawing}
-                fitKey={`${mode}:${show}`}
+                fitKey={`${mode}:${verdicts.join()}:${savedOnly}`}
                 onSelect={openListing}
                 onDrawn={(geometry, avoid) => {
                     drawing = null;
@@ -265,9 +263,9 @@
             {#if draft && mode === "criteria" && !request}
                 <WhereBar {draft} bind:drawing {toast} />
             {/if}
-            {#if request || (running && mode === "homes")}
-                <div class="map-scan" transition:fade={{ duration: 250 }}>
-                    <div class="scan-card">
+            {#if request || running}
+                <div class="map-status" transition:fly={{ y: 8, duration: 200 }}>
+                    <div class="status-pill">
                         <span class="spinner"></span>
                         <div>
                             <strong>
@@ -297,7 +295,8 @@
                                 searchId={id}
                                 {cards}
                                 {counts}
-                                bind:show
+                                bind:verdicts
+                                bind:savedOnly
                                 bind:sort
                                 {open}
                                 hunting={running}
