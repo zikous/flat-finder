@@ -177,6 +177,13 @@
         ),
     );
 
+    // Sites that refused the last hunt, so an empty list is never a silent "nothing found".
+    let blocked = $derived(
+        Object.values((job?.result?.portals ?? job?.progress?.portals ?? {}) as Record<string, any>)
+            .filter((portal) => portal.status === "blocked" || portal.status === "problem")
+            .map((portal) => `${portal.label}: ${portal.message || "it refused the search"}`),
+    );
+
     let found = $derived(job?.progress?.checked?.seen ?? 0);
 </script>
 
@@ -300,6 +307,7 @@
                                 bind:sort
                                 {open}
                                 hunting={running}
+                                {blocked}
                                 onOpen={openListing}
                                 onClose={closeListing}
                                 onFeedback={feedback}

@@ -180,6 +180,10 @@ class Wishlist(BaseModel):
     def ready(self) -> bool:
         return not any(question.blocking for question in self.problems())
 
+    def wants_homes(self) -> bool:
+        """Whole homes are wanted unless only a room was asked for. Each choice adds to the others."""
+        return bool(self.kinds) or not self.rooms
+
 
 class Question(BaseModel):
     """Something to ask the renter. `field` says exactly which part of the wishlist the answer fills."""

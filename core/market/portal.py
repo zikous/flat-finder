@@ -32,7 +32,8 @@ class ScanFilters(BaseModel):
     min_rent: int | None = None
     min_bedrooms: int | None = None
     max_bedrooms: int | None = None
-    rooms: bool = False  # a room in a shared home rather than a whole home
+    homes: bool = True  # whole homes are wanted
+    rooms: bool = False  # rooms in shared homes are wanted (as well as, or instead of, whole homes)
 
 
 class Page(BaseModel):
@@ -48,7 +49,7 @@ class Portal:
         self.http = http
 
     def supports(self, filters: ScanFilters) -> bool:
-        return not filters.rooms
+        return filters.homes
 
     def scan(self, filters: ScanFilters, outcode: str) -> AsyncIterator[Page]:
         """Each page of results for one postcode district (an async generator in every portal)."""

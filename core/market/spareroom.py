@@ -20,8 +20,10 @@ from core.market.portal import (
     monthly_rent,
 )
 from core.places.geo import Point
+from infra.http import Blocked
 
 BASE = "https://www.spareroom.co.uk"
+CAPTCHA = "captcha: true"  # in the page's settings when results are held back behind a captcha
 GALLERY_PHOTO = re.compile(r"(?:https:)?//photos\d?\.spareroom\.co\.uk/images/flatshare/listings/large/[^\"'\s)>?]+")
 
 
@@ -41,7 +43,11 @@ class SpareRoom(Portal):
         seen: set[str] = set()
         for _ in range(PAGES_PER_AREA):
             url = f"{BASE}/flatshare/{outcode.lower()}" + (f"?offset={offset}" if offset else "")
-            cards = BeautifulSoup(await self.page(url), "html.parser").select("li.listing-result")
+            text = await self.page(url)
+            cards = BeautifulSoup(text, "html.parser").select("li.listing-result")
+            if not cards and CAPTCHA in text:
+                # It sends us to its search form, behind a captcha, instead of the results: say so, never "0 found".
+                raise Blocked("SpareRoom asks for a captcha before showing results")
             found = [listing for card in cards if (listing := self._parse(card)) and listing.key not in seen]
             seen.update(listing.key for listing in found)
             last = not found

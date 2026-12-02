@@ -142,6 +142,7 @@ class Hunter:
             min_rent=wishlist.budget.min,
             min_bedrooms=wishlist.bedrooms.min,
             max_bedrooms=wishlist.bedrooms.max,
+            homes=wishlist.wants_homes(),
             rooms=wishlist.rooms,
         )
         portals = [portal for portal in self.portals if portal.supports(filters)]

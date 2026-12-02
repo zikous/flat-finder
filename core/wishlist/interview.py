@@ -30,7 +30,8 @@ INSTRUCTION = "\n".join(
         "  wishes: kind must for hard requirements, nice for preferences, avoid for deal-breakers; weight 1-5;",
         "  an avoid wish names the thing to avoid, without 'no' or 'not' (e.g. text 'ground floor', kind avoid);",
         "  look_in says whether the description, the photos or both can show it.",
-        "- rooms=true only for a room in a shared home. Leave anything the renter did not say unset.",
+        "- rooms=true when a room in a shared home would do (it adds rooms to the kinds, it does not replace them). "
+        "Leave anything the renter did not say unset.",
         "- When given an existing wishlist and a follow-up, change only what the follow-up changes.",
         "",
         "Question rules:",

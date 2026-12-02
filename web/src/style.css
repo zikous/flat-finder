@@ -1546,6 +1546,12 @@ input[type="number"]::-webkit-inner-spin-button {
     padding: 12px;
     overflow: auto;
 }
+.blocked-note {
+    padding: 8px 12px;
+    color: var(--red-ink);
+    background: var(--red-tint);
+    border-radius: var(--radius-sm);
+}
 .empty {
     padding: 48px 16px;
     text-align: center;

@@ -14,6 +14,7 @@
         sort = $bindable(),
         open,
         hunting,
+        blocked,
         onOpen,
         onClose,
         onFeedback,
@@ -27,6 +28,7 @@
         sort: "score" | "price" | "newest";
         open: string | null;
         hunting: boolean;
+        blocked: string[];
         onOpen: (key: string) => void;
         onClose: () => void;
         onFeedback: (key: string, state: "saved" | "dismissed" | "none") => Promise<void>;
@@ -92,6 +94,7 @@
             </div>
         </div>
         <div class="homes-list">
+            {#each blocked as problem}<p class="blocked-note small">{problem}</p>{/each}
             {#if cards.length === 0}
                 {#if hunting}
                     {#each [1, 2, 3] as _}<div class="skeleton-card"></div>{/each}

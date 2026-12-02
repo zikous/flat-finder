@@ -153,17 +153,25 @@ NOT_A_HOME = ("garage", "parking", "storage", "lock-up", "land for", "office")
 
 
 class HomeKind(Criterion):
+    """The kinds chosen add up: "flat" and "a room" means a flat, or a room in a shared home."""
+
     def __init__(self, kinds: list[str], rooms: bool):
         self.id, self.kinds, self.rooms = "kind", kinds, rooms
-        self.label = "A room in a shared home" if rooms else (" or ".join(kinds) if kinds else "A whole home")
+        homes = " or ".join(kinds) if kinds else ("" if rooms else "A whole home")
+        self.label = " or ".join(part for part in (homes, "a room in a shared home" if rooms else "") if part)
+        self.label = self.label[0].upper() + self.label[1:]
 
     def judge(self, known: dict) -> Judgement:
         listing: Listing = known["listing"]
         text = f"{listing.title} {listing.kind or ''}".lower()
         if any(word in text for word in NOT_A_HOME):
             return self.verdict("fail", 0, "Not a home (garage, parking, storage or office)")
-        if listing.is_room and not self.rooms:
+        if listing.is_room:
+            if self.rooms:
+                return self.verdict("pass", 100, "A room in a shared home")
             return self.verdict("fail", 0, "A room in a shared home")
+        if self.rooms and not self.kinds:
+            return self.verdict("fail", 0, "A whole home, you want a room")
         if self.kinds and not any(word in text for kind in self.kinds for word in KIND_WORDS[kind]):
             if listing.kind:
                 return self.verdict("fail", 0, f"It is a {listing.kind}")

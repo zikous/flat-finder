@@ -143,7 +143,7 @@
                         type="button"
                         class="toggle"
                         aria-pressed={list.rooms}
-                        title="A room in a shared home"
+                        title="Also look at rooms in shared homes"
                         onclick={() => {
                             list.rooms = !list.rooms;
                             draft.changed();
