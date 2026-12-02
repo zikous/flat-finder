@@ -1,31 +1,32 @@
 <script lang="ts">
+    // The search's actions, in the same place on both screens: find homes (or stop), the hunt's details, watching.
     import { Popover } from "bits-ui";
-    import { api, errorMessage, type Job, type Search, type Watch } from "./api";
+    import { api, errorMessage, STAGES, type Job, type Search, type Watch } from "./api";
 
     let {
         search,
         job,
-        toast,
-        onStarted,
+        ready,
+        onFind,
+        onStop,
         onWatchChange,
+        toast,
     }: {
         search: Search;
         job: Job | null;
-        toast: (text: string, kind?: "info" | "good" | "bad") => void;
-        onStarted: (job: Job) => void;
+        ready: boolean;
+        onFind: () => Promise<void>;
+        onStop: () => Promise<void>;
         onWatchChange: (watch: Watch | null) => void;
+        toast: (text: string, kind?: "info" | "good" | "bad") => void;
     } = $props();
 
     let running = $derived(job?.status === "running" || job?.status === "queued");
     let progress = $derived(job?.progress ?? {});
     let portals = $derived(Object.entries(progress.portals ?? {}));
+    let starting = $state(false);
+    let stopping = $state(false);
 
-    const STAGES = {
-        areas: "Finding the areas to search",
-        scanning: "Searching the portals",
-        checking: "Checking listings",
-        done: "Finishing",
-    };
     const INTERVALS = [
         { label: "Off", minutes: 0 },
         { label: "Every 30 min", minutes: 30 },
@@ -34,12 +35,14 @@
         { label: "Once a day", minutes: 1440 },
     ];
 
-    async function start() {
-        try {
-            onStarted(await api.startHunt(search.id));
-        } catch (error) {
-            toast(errorMessage(error), "bad");
-        }
+    async function find() {
+        starting = true;
+        await onFind().finally(() => (starting = false));
+    }
+
+    async function stop() {
+        stopping = true;
+        await onStop().finally(() => (stopping = false));
     }
 
     let savingWatch = $state(false);
@@ -52,7 +55,7 @@
                 await api.unwatch(search.id);
                 onWatchChange(null);
             }
-            toast(minutes ? "Automatic checks enabled" : "Automatic checks turned off");
+            toast(minutes ? "Automatic checks on" : "Automatic checks off");
         } catch (error) {
             select.value = String(search.watch?.interval_minutes ?? 0);
             toast(errorMessage(error), "bad");
@@ -61,105 +64,97 @@
         }
     }
 
-    function eta(seconds: number | null | undefined) {
-        if (!seconds) return "";
-        return seconds < 90 ? `about ${seconds}s left` : `about ${Math.round(seconds / 60)} min left`;
-    }
-
     const when = (iso: string | null) =>
         iso ? new Date(iso).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : "";
 </script>
 
-<section class="hunt-bar" aria-live="polite">
-    <div class="row hunt-controls">
-        {#if running}
-            <span class="hunt-status small">
-                <span class="spinner"></span>
-                {STAGES[progress.stage ?? "areas"]}…
-                {#if progress.checked?.seen}<span class="muted">{progress.checked.seen} found</span>{/if}
-            </span>
-            <button class="btn" onclick={() => api.cancelHunt(search.id)}>Stop</button>
-        {:else}
-            <button class="btn primary" onclick={start} disabled={!search.ready}>
-                {job ? "Search again" : "Find homes"}
-            </button>
-        {/if}
+<div class="hunt-bar">
+    <Popover.Root>
+        <Popover.Trigger class="btn ghost" aria-label="Automatic checks">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z" />
+            </svg>
+            {search.watch ? "Watching" : "Watch"}
+        </Popover.Trigger>
+        <Popover.Portal>
+            <Popover.Content class="popover" align="end" sideOffset={8}>
+                <label class="field">
+                    <span>Check for new homes automatically</span>
+                    <select
+                        value={search.watch?.interval_minutes ?? 0}
+                        onchange={(e) => setWatch(e.currentTarget)}
+                        disabled={savingWatch || !search.ready}
+                    >
+                        {#each INTERVALS as option}<option value={option.minutes}>{option.label}</option>{/each}
+                    </select>
+                </label>
+            </Popover.Content>
+        </Popover.Portal>
+    </Popover.Root>
+
+    {#if job}
         <Popover.Root>
-            <Popover.Trigger class="btn quiet" aria-label="Hunt details" title="Hunt details">Details</Popover.Trigger>
+            <Popover.Trigger class="btn ghost" aria-label="Last search details">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 11v6M12 7.5v.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z" />
+                </svg>
+                Details
+            </Popover.Trigger>
             <Popover.Portal>
-                <Popover.Content class="popover stack" align="end" sideOffset={6}>
-                    <h3>Hunt details</h3>
-                    {#if running}
-                        <p>{STAGES[progress.stage ?? "areas"]}… {eta(progress.eta_seconds)}</p>
-                        <div class="row wrap small">
+                <Popover.Content class="popover hunt-details" align="end" sideOffset={8}>
+                    <h3>{running ? STAGES[progress.stage ?? "areas"] : "Last search"}</h3>
+                    {#if !running}
+                        <p class="small muted">
+                            {#if job.status === "done"}
+                                {when(job.finished_at)} · {job.result?.seen ?? 0} homes looked at
+                            {:else if job.status === "failed"}
+                                It failed: {job.error}
+                            {:else if job.status === "cancelled"}
+                                Stopped {when(job.finished_at)}
+                            {/if}
+                        </p>
+                    {/if}
+                    {#if portals.length}
+                        <ul class="portal-list small">
                             {#each portals as [name, portal] (name)}
-                                <span
-                                    class="pill"
-                                    class:alert={portal.status === "blocked" || portal.status === "problem"}
-                                    title={portal.message}
-                                >
-                                    {portal.label}: {portal.found} found{portal.status === "blocked"
-                                        ? " (blocked)"
-                                        : ""}
-                                </span>
+                                <li title={portal.message}>
+                                    <span
+                                        class="dot {portal.status === 'done' || portal.status === 'scanning'
+                                            ? 'good'
+                                            : 'bad'}"
+                                    ></span>
+                                    {portal.label}
+                                    <span class="muted">
+                                        {portal.found} found{portal.status === "blocked"
+                                            ? " · blocked"
+                                            : ""}{portal.status === "problem" ? " · problem" : ""}
+                                    </span>
+                                </li>
                             {/each}
-                            {#if progress.facts}
-                                <span class="muted">
-                                    placed {progress.facts.placed} · journeys {progress.facts.trips} · pages read {progress
-                                        .facts.opened} · photos & text checked {progress.facts.read}
-                                </span>
-                            {/if}
-                        </div>
-                        {#if progress.assistant_problem}
-                            <p class="small warn-text">
-                                The assistant is unavailable, so wishes are not being checked: {progress.assistant_problem}
-                            </p>
-                        {/if}
-                    {:else}
-                        <span class="small muted">
-                            {#if !search.ready}
-                                Answer the questions marked “Needed to search” first.
-                            {:else if job?.status === "done"}
-                                Last hunt {when(job.finished_at)}: {job.result?.seen ?? 0} listings seen.
-                            {:else if job?.status === "failed"}
-                                The last hunt failed: {job.error}
-                            {:else if job?.status === "cancelled"}
-                                The last hunt was stopped.
-                            {/if}
-                        </span>
-                        {#if job?.result?.portals}
-                            <div class="row wrap small">
-                                {#each Object.entries(job.result.portals) as [name, portal] (name)}
-                                    {#if (portal as any).status !== "done"}
-                                        <span class="pill alert" title={(portal as any).message}>
-                                            {(portal as any).label}: {(portal as any).message || (portal as any).status}
-                                        </span>
-                                    {/if}
-                                {/each}
-                            </div>
-                        {/if}
+                        </ul>
+                    {/if}
+                    {#if progress.facts}
+                        <p class="small muted">
+                            {progress.facts.placed} placed · {progress.facts.trips} journeys · {progress.facts.opened} pages
+                            read · {progress.facts.read} checked by the assistant
+                        </p>
+                    {/if}
+                    {#if progress.assistant_problem}
+                        <p class="small bad-text">The assistant is unavailable: {progress.assistant_problem}</p>
                     {/if}
                 </Popover.Content>
             </Popover.Portal>
         </Popover.Root>
-        <Popover.Root>
-            <Popover.Trigger class="btn watch-trigger" aria-label="Watch settings">
-                {search.watch ? "Watching" : "Watch"} <span aria-hidden="true">▾</span>
-            </Popover.Trigger>
-            <Popover.Portal>
-                <Popover.Content class="popover stack" align="end" sideOffset={6}>
-                    <label class="watch-frequency">
-                        Automatic checks
-                        <select
-                            value={search.watch?.interval_minutes ?? 0}
-                            onchange={(e) => setWatch(e.currentTarget)}
-                            disabled={savingWatch || !search.ready}
-                        >
-                            {#each INTERVALS as option}<option value={option.minutes}>{option.label}</option>{/each}
-                        </select>
-                    </label>
-                </Popover.Content>
-            </Popover.Portal>
-        </Popover.Root>
-    </div>
-</section>
+    {/if}
+
+    {#if running}
+        <button class="btn stop" onclick={stop} disabled={stopping}>
+            {#if stopping}<span class="spinner"></span> Stopping{:else}<span class="stop-square"></span> Stop{/if}
+        </button>
+    {:else}
+        <button class="btn primary" onclick={find} disabled={!ready || starting}>
+            {#if starting}<span class="spinner light"></span>{/if}
+            {job ? "Search again" : "Find homes"}
+        </button>
+    {/if}
+</div>

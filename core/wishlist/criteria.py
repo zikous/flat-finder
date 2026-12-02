@@ -217,8 +217,10 @@ class Near(Criterion):
         self.limit = destination.max_km
         self.tolerance = destination.tolerance_pct / 100
 
-    def judge(self, known: dict) -> Judgement:
-        place: Place = known["position"]
+    def judge(self, known: dict) -> Judgement | None:
+        place: Place | None = known.get("position")
+        if place is None:
+            return None  # not placed yet
         if place.point is None:
             return self.verdict("unknown", 50, "Location unknown", confidence=0)
         km = place.point.km_to(self.destination.point)
@@ -293,8 +295,10 @@ class InZones(Criterion):
         if not scores:
             self.group = "filters"  # a distance or commute limit already scores the location
 
-    def judge(self, known: dict) -> Judgement:
-        place: Place = known["position"]
+    def judge(self, known: dict) -> Judgement | None:
+        place: Place | None = known.get("position")
+        if place is None:
+            return None  # not placed yet
         if place.point is None:
             return self.verdict("unknown", 50, "Location unknown", confidence=0)
         if self.zones.inside_avoided(place.point):

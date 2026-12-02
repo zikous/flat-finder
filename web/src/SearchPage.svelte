@@ -1,34 +1,50 @@
 <script lang="ts">
-    // A search has two screens, both without AI (that lives in the home page's request box). Check: the map and
-    // the form, ending in "Find homes". Results: the map and the homes found, with "Edit search" to go back.
+    // A search: one map, always in the same place, and a panel beside it that shows either the criteria or the
+    // homes found. Only the panel changes between the two, so nothing on the page jumps around.
     import { onMount, tick } from "svelte";
-    import { api, errorMessage, type Card, type Job, type Search, type Verdict } from "./api";
-    import { on } from "./live";
+    import { fade, fly } from "svelte/transition";
+    import { api, errorMessage, STAGES, type Card, type Job, type Search, type Verdict } from "./api";
+    import CriteriaPanel from "./CriteriaPanel.svelte";
+    import { Draft } from "./draft.svelte";
+    import HomesPanel from "./HomesPanel.svelte";
     import HuntBar from "./HuntBar.svelte";
-    import ListingDrawer from "./ListingDrawer.svelte";
+    import { on } from "./live";
     import MapView from "./MapView.svelte";
-    import ResultCard from "./ResultCard.svelte";
-    import WishlistForm from "./WishlistForm.svelte";
+    import { reading, readingDone } from "./reading.svelte";
+    import WhereBar from "./WhereBar.svelte";
 
     type Toast = (text: string, kind?: "info" | "good" | "bad") => void;
     let { id, toast }: { id: number; toast: Toast } = $props();
 
     let search = $state<Search | null>(null);
+    let draft = $state<Draft | null>(null);
     let job = $state<Job | null>(null);
     let cards = $state<Card[]>([]);
     let counts = $state<Record<Verdict, number>>({ match: 0, maybe: 0, reject: 0 });
     let show = $state<Verdict | "saved">("match");
     let sort = $state<"score" | "price" | "newest">("score");
     let open = $state<string | null>(null);
-    let mode = $state<"check" | "results" | null>(null); // null until the search is loaded
+    let mode = $state<"criteria" | "homes">("criteria");
+    let drawing = $state<{ avoid: boolean; shape: "polygon" } | null>(null);
     let renaming = $state(false);
 
-    async function loadSearch() {
+    let running = $derived(job?.status === "running" || job?.status === "queued");
+    let request = $derived(reading[id]); // the home page's request, while the assistant reads it
+
+    async function loadSearch(fresh = false) {
         try {
             const next = await api.search(id);
             if (!search || next.updated_at !== search.updated_at) search = next;
             job = next.hunt;
-            mode ??= job ? "results" : "check";
+            if (!draft || fresh) {
+                draft = new Draft(
+                    next,
+                    (saved) => (search = saved),
+                    (message) => toast(message, "bad"),
+                );
+                draft.refreshOutdated();
+                mode = job ? "homes" : "criteria";
+            }
         } catch (error) {
             toast(errorMessage(error), "bad");
             location.hash = "#/";
@@ -38,48 +54,48 @@
     let returnFocus: HTMLElement | null = null;
     function openListing(key: string) {
         if (!open && document.activeElement instanceof HTMLElement) returnFocus = document.activeElement;
+        mode = "homes";
         open = key;
     }
 
     async function closeListing() {
+        if (!open) return;
         open = null;
         await tick();
         returnFocus?.focus({ preventScroll: true });
     }
 
     let filterChosen = false;
-    function selectFilter(filter: Verdict | "saved") {
-        filterChosen = true;
-        show = filter;
-        open = null;
-    }
-
     let resultsRequest = 0;
     async function loadResults() {
         const request = ++resultsRequest;
         const verdicts: Verdict[] = show === "saved" ? ["match", "maybe"] : [show];
-        const results = await api.results(id, { verdicts, sort, saved_only: show === "saved" });
-        if (request !== resultsRequest) return;
+        const results = await api.results(id, { verdicts, sort, saved_only: show === "saved" }).catch(() => null);
+        if (!results || request !== resultsRequest) return;
         cards = results.items;
         counts = results.counts;
         if (!filterChosen && show === "match" && !counts.match && counts.maybe) show = "maybe";
     }
 
     onMount(() => {
-        loadSearch();
+        // A request sent from the home page may still be being read: show the page now, fill it when done.
+        loadSearch().then(() => {
+            if (request) readingDone(id).then(() => loadSearch(true));
+        });
         let refresh: ReturnType<typeof setTimeout> | undefined;
         const soon = () => {
-            if (refresh) return;
-            refresh = setTimeout(() => {
+            refresh ??= setTimeout(() => {
                 refresh = undefined;
                 loadResults();
-            }, 1500);
+            }, 1200);
         };
         const ours = (event: { payload?: { search_id?: number } }) => event.payload?.search_id === id;
         const stops = [
             on("job.progress", (event) => {
-                if (event.kind === "hunt" && ours(event) && job && job.id === event.id) {
-                    job = { ...job, status: "running", progress: event.progress };
+                // Only while it runs: a late report must never bring a stopped hunt back to life.
+                const live = job?.status === "running" || job?.status === "queued";
+                if (event.kind === "hunt" && ours(event) && live && job!.id === event.id) {
+                    job = { ...job!, status: "running", progress: event.progress };
                 }
             }),
             on("job.started", (event) => event.kind === "hunt" && ours(event) && loadSearch()),
@@ -89,10 +105,7 @@
                 loadSearch();
                 loadResults();
             }),
-            on("hunt.listing", (event) => {
-                // The list is re-read in batches, so it doesn't jump on every listing.
-                if (event.search_id === id) soon();
-            }),
+            on("hunt.listing", (event) => event.search_id === id && soon()),
         ];
         return () => {
             clearTimeout(refresh);
@@ -103,18 +116,32 @@
     $effect(() => {
         show;
         sort;
+        filterChosen ||= show !== "match";
         loadResults();
     });
 
-    function huntStarted(started: Job) {
-        job = started;
-        mode = "results";
-        open = null;
+    async function findHomes() {
+        if (!draft || !search) return;
+        await draft.flush();
+        if (!search.ready) {
+            toast(search.questions.find((q) => q.blocking)?.text ?? "Fill in the required fields first", "bad");
+            return;
+        }
+        try {
+            job = await api.startHunt(id);
+            drawing = null;
+            open = null;
+            mode = "homes";
+        } catch (error) {
+            toast(errorMessage(error), "bad");
+        }
     }
 
-    async function findHomes() {
+    async function stopHunt() {
+        if (!job) return;
         try {
-            huntStarted(await api.startHunt(id));
+            await api.cancelHunt(id);
+            job = (await api.job(job.id, 10)) ?? job; // back once it has really stopped
         } catch (error) {
             toast(errorMessage(error), "bad");
         }
@@ -131,8 +158,6 @@
         }
     }
 
-    const updated = (next: Search) => (search = next);
-
     async function rename(name: string) {
         renaming = false;
         if (!search || !name.trim() || name.trim() === search.name) return;
@@ -143,140 +168,148 @@
         }
     }
 
-    const FILTERS: [Verdict | "saved", string][] = [
-        ["match", "Matches"],
-        ["maybe", "Maybe"],
-        ["reject", "Refused"],
-        ["saved", "Saved"],
-    ];
+    // How far from each place a home may be: the area the server worked out, or an exact circle for a distance.
+    let reach = $derived(
+        Object.fromEntries(
+            (draft?.wishlist.destinations ?? []).flatMap((place): [string, number | GeoJSON.Geometry][] => {
+                if (place.max_km) return [[place.id, place.max_km * (1 + place.tolerance_pct / 100)]];
+                if (place.max_minutes && place.reach) return [[place.id, place.reach]];
+                return [];
+            }),
+        ),
+    );
+
+    let found = $derived(job?.progress?.checked?.seen ?? 0);
 </script>
 
-{#if !search}
-    <p class="page muted"><span class="spinner"></span> Loading…</p>
-{:else}
-    <div class="search-page">
-        <header class="search-bar">
-            <a class="btn compact" href="#/" aria-label="All searches" title="All searches">←</a>
-            {#if renaming}
-                <form
-                    onsubmit={(event) => {
-                        event.preventDefault();
-                        rename((event.currentTarget.elements.namedItem("name") as HTMLInputElement).value);
-                    }}
-                >
-                    <!-- svelte-ignore a11y_autofocus -->
-                    <input
-                        name="name"
-                        value={search.name}
-                        aria-label="Search name"
-                        autofocus
-                        onblur={(e) => rename(e.currentTarget.value)}
-                    />
-                </form>
-            {:else}
-                <button class="title-button" title="Rename" onclick={() => (renaming = true)}>
-                    <h1>{search.name}</h1>
-                </button>
-            {/if}
-            {#if mode === "check"}
-                <span class="spacer"></span>
-                {#if job}<button class="btn quiet" onclick={() => (mode = "results")}>Back to the homes</button>{/if}
-                <button class="btn primary" onclick={findHomes} disabled={!search.ready || job?.status === "running"}>
-                    {job ? "Search again" : "Find homes"}
-                </button>
-            {/if}
-            {#if mode === "results"}
-                <button class="btn compact" onclick={() => ((mode = "check"), (open = null))}>Edit search</button>
-                <HuntBar
-                    {search}
-                    {job}
-                    {toast}
-                    onWatchChange={(watch) => {
-                        if (search) search = { ...search, watch };
-                    }}
-                    onStarted={huntStarted}
+<div class="search-page">
+    <header class="search-head">
+        <a class="icon-btn" href="#/" aria-label="All searches" title="All searches">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+        </a>
+        {#if !search}
+            <span class="skeleton-line"></span>
+        {:else if renaming}
+            <form
+                class="rename"
+                onsubmit={(event) => {
+                    event.preventDefault();
+                    rename((event.currentTarget.elements.namedItem("name") as HTMLInputElement).value);
+                }}
+            >
+                <!-- svelte-ignore a11y_autofocus -->
+                <input
+                    name="name"
+                    value={search.name}
+                    aria-label="Search name"
+                    autofocus
+                    onblur={(e) => rename(e.currentTarget.value)}
                 />
-            {/if}
-        </header>
-
-        {#snippet map(homes: Card[])}
-            <section class="map-panel" aria-label="Map">
-                <MapView
-                    {homes}
-                    destinations={search!.draft.destinations}
-                    zones={search!.draft.zones}
-                    reach={Object.fromEntries(
-                        search!.draft.destinations.filter((d) => d.reach).map((d) => [d.id, d.reach!]),
-                    )}
-                    selected={open}
-                    fitKey={show}
-                    onSelect={openListing}
-                />
-            </section>
-        {/snippet}
-
-        {#if mode === "check"}
-            <div class="check-body">
-                <WishlistForm {search} onChange={updated} {toast} />
-            </div>
+            </form>
         {:else}
-            <div class="results-body">
-                {@render map(cards)}
-                <section class="side-panel" aria-label="Homes">
-                    {#if open}
-                        {#key open}
-                            <ListingDrawer
+            <button class="title-button" title="Rename" onclick={() => (renaming = true)}>
+                <h1>{search.name}</h1>
+            </button>
+        {/if}
+
+        <div class="mode-switch" role="tablist" aria-label="View">
+            <button role="tab" aria-selected={mode === "criteria"} onclick={() => ((mode = "criteria"), (open = null))}>
+                Criteria
+            </button>
+            <button
+                role="tab"
+                aria-selected={mode === "homes"}
+                disabled={!job}
+                onclick={() => ((mode = "homes"), (drawing = null))}
+            >
+                Homes
+                {#if job}<span class="count num">{counts.match + counts.maybe}</span>{/if}
+            </button>
+        </div>
+
+        <span class="spacer"></span>
+        {#if draft}
+            <span class="save-state small" class:on={draft.saving}>
+                {#if draft.saving}<span class="spinner small"></span> Saving{:else}Saved{/if}
+            </span>
+        {/if}
+        {#if search && draft}
+            <HuntBar
+                {search}
+                {job}
+                ready={draft.ready && !request}
+                onFind={findHomes}
+                onStop={stopHunt}
+                onWatchChange={(watch) => search && (search = { ...search, watch })}
+                {toast}
+            />
+        {/if}
+    </header>
+
+    <div class="workspace">
+        <section class="map-panel" aria-label="Map">
+            <MapView
+                homes={mode === "homes" ? cards : []}
+                destinations={draft?.wishlist.destinations ?? []}
+                zones={draft?.wishlist.zones ?? []}
+                {reach}
+                selected={open}
+                {drawing}
+                fitKey={`${mode}:${show}`}
+                onSelect={openListing}
+                onDrawn={(geometry, avoid) => {
+                    drawing = null;
+                    draft?.addDrawn(geometry, avoid);
+                }}
+            />
+            {#if draft && mode === "criteria" && !request}
+                <WhereBar {draft} bind:drawing {toast} />
+            {/if}
+            {#if request || (running && mode === "homes")}
+                <div class="map-scan" transition:fade={{ duration: 250 }}>
+                    <div class="scan-card">
+                        <span class="spinner"></span>
+                        <div>
+                            <strong>
+                                {request ? "Reading your request" : STAGES[job?.progress?.stage ?? "areas"]}
+                            </strong>
+                            <span class="small muted">
+                                {#if request}“{request}”{:else if found}{found} homes looked at so far{:else}Starting…{/if}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            {/if}
+        </section>
+
+        <aside class="side-panel" aria-label={mode === "criteria" ? "Criteria" : "Homes"}>
+            {#if !draft || request}
+                <div class="panel-view">
+                    {#each [1, 2, 3, 4] as _}<div class="skeleton-card"></div>{/each}
+                </div>
+            {:else}
+                {#key mode}
+                    <div class="panel-view" in:fly={{ y: 8, duration: 220 }}>
+                        {#if mode === "criteria"}
+                            <CriteriaPanel {draft} />
+                        {:else}
+                            <HomesPanel
                                 searchId={id}
-                                listingKey={open}
+                                {cards}
+                                {counts}
+                                bind:show
+                                bind:sort
+                                {open}
+                                hunting={running}
+                                onOpen={openListing}
                                 onClose={closeListing}
                                 onFeedback={feedback}
                                 {toast}
                             />
-                        {/key}
-                    {:else}
-                        <div class="filters">
-                            <div class="chips">
-                                {#each FILTERS as [value, label]}
-                                    <button
-                                        class="chip"
-                                        aria-pressed={show === value}
-                                        onclick={() => selectFilter(value)}
-                                    >
-                                        {label}
-                                        {#if value !== "saved"}<span class="num">{counts[value]}</span>{/if}
-                                    </button>
-                                {/each}
-                            </div>
-                            <select bind:value={sort} aria-label="Sort">
-                                <option value="score">Best first</option>
-                                <option value="price">Cheapest first</option>
-                                <option value="newest">Newest first</option>
-                            </select>
-                        </div>
-                        <div class="side-scroll cards">
-                            {#if cards.length === 0}
-                                <div class="empty small">
-                                    {#if job?.status === "running" || job?.status === "queued"}
-                                        <span class="spinner"></span> Homes appear here as they are checked.
-                                    {:else if show === "saved"}
-                                        Nothing saved yet.
-                                    {:else}
-                                        Nothing here.
-                                    {/if}
-                                </div>
-                            {/if}
-                            {#each cards as card (card.key)}
-                                <ResultCard
-                                    {card}
-                                    selected={open === card.key}
-                                    onOpen={() => openListing(card.key)}
-                                    onFeedback={(state) => feedback(card.key, state)}
-                                />
-                            {/each}
-                        </div>
-                    {/if}
-                </section>
-            </div>
-        {/if}
+                        {/if}
+                    </div>
+                {/key}
+            {/if}
+        </aside>
     </div>
-{/if}
+</div>

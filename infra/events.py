@@ -48,6 +48,10 @@ class EventBus:
             loop.call_at(self._quiet_until[coalesce], self._release, coalesce)
         self._held[coalesce] = (type, data)
 
+    def forget(self, coalesce: str) -> None:
+        """Drop a held event, so nothing stale (a last progress report) arrives after what replaced it."""
+        self._held.pop(coalesce, None)
+
     def _release(self, coalesce: str) -> None:
         held = self._held.pop(coalesce, None)
         if held:

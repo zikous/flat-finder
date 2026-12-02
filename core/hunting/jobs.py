@@ -200,6 +200,7 @@ class Jobs:
         self._wake.set()
 
     def _finished(self, job_id: int) -> None:
+        self.events.forget(f"job:{job_id}")  # a held progress report would make it look running again
         job = self.get(job_id)
         self.events.publish("job.finished", job.model_dump())
         for future in self._waiters.pop(job_id, []):

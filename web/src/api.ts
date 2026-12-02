@@ -273,6 +273,7 @@ export const api = {
 
     startHunt: (id: number) => call<Job>("POST", `/searches/${id}/hunt`),
     cancelHunt: (id: number) => call<{ cancelled: boolean }>("DELETE", `/searches/${id}/hunt`),
+    job: (id: number, wait = 0) => call<Job>("GET", `/jobs/${id}?wait=${wait}`),
 
     results: (
         id: number,
@@ -302,6 +303,13 @@ export const money = (amount: number | null | undefined) =>
     amount == null ? "—" : `£${Math.round(amount).toLocaleString("en-GB")}`;
 
 export const VERDICTS: Record<Verdict, string> = { match: "Match", maybe: "Maybe", reject: "Refused" };
+
+export const STAGES: Record<NonNullable<HuntProgress["stage"]>, string> = {
+    areas: "Finding the areas to search",
+    scanning: "Searching the portals",
+    checking: "Checking the homes",
+    done: "Finishing",
+};
 
 export const PORTALS: Record<string, string> = {
     rightmove: "Rightmove",

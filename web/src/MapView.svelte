@@ -39,13 +39,16 @@
     const LABELS = { match: "Match", maybe: "Maybe", reject: "Refused" };
 
     const STYLE = "https://tiles.openfreemap.org/styles/positron";
-    const COLOURS = { match: "#1f5d46", maybe: "#b07a1e", reject: "#9b2f2a" };
+    const COLOURS = { match: "#0e7a53", maybe: "#d08a12", reject: "#d64535" };
+    const WANT = "#0e7a53";
+    const AVOID = "#d64535";
 
     let container: HTMLDivElement;
     let map: maplibregl.Map | null = null;
     let draw: TerraDraw | null = null;
     let ready = $state(false);
     let framed = false;
+    let lastFitKey: string | null = null;
     let firstFrame = true; // the very first framing is instant; every later move glides
     const GLIDE = 700;
     let placeMarkers: maplibregl.Marker[] = [];
@@ -69,8 +72,8 @@
                 type: "fill",
                 source: "zones",
                 paint: {
-                    "fill-color": ["case", ["get", "avoid"], "#9b2f2a", "#1f5d46"],
-                    "fill-opacity": 0.16,
+                    "fill-color": ["case", ["get", "avoid"], AVOID, WANT],
+                    "fill-opacity": 0.12,
                 },
             });
             map!.addLayer({
@@ -78,8 +81,8 @@
                 type: "line",
                 source: "zones",
                 paint: {
-                    "line-color": ["case", ["get", "avoid"], "#9b2f2a", "#1f5d46"],
-                    "line-opacity": 0.7,
+                    "line-color": ["case", ["get", "avoid"], AVOID, WANT],
+                    "line-opacity": 0.8,
                     "line-width": 1.5,
                 },
             });
@@ -97,8 +100,10 @@
                 source: "homes",
                 filter: ["has", "point_count"],
                 paint: {
-                    "circle-color": "#26282b",
-                    "circle-opacity": 0.75,
+                    "circle-color": "#0e7a53",
+                    "circle-opacity": 0.9,
+                    "circle-stroke-color": "#ffffff",
+                    "circle-stroke-width": 2,
                     "circle-radius": ["step", ["get", "point_count"], 14, 20, 18, 60, 24],
                 },
             });
@@ -129,9 +134,9 @@
                         COLOURS.maybe,
                         COLOURS.reject,
                     ],
-                    "circle-radius": ["case", ["get", "selected"], 10, 7],
+                    "circle-radius": ["case", ["get", "selected"], 9, 6],
                     "circle-stroke-color": "#ffffff",
-                    "circle-stroke-width": ["case", ["get", "selected"], 3, 1.5],
+                    "circle-stroke-width": ["case", ["get", "selected"], 3, 2],
                 },
             });
 
@@ -218,12 +223,12 @@
                 return new maplibregl.Marker({ element }).setLngLat([place.point!.lon, place.point!.lat]).addTo(map!);
             });
 
+        // Another view (or filter) frames its own content again.
+        if (fitKey !== lastFitKey) {
+            lastFitKey = fitKey;
+            framed = false;
+        }
         if (!framed) frame();
-    });
-
-    $effect(() => {
-        fitKey;
-        framed = false;
     });
 
     // Start or stop drawing when the page asks.
@@ -231,7 +236,7 @@
         if (!ready || !draw) return;
         if (drawing) {
             // Draw in the colour of what is being drawn: green for an area you want, red for one to avoid.
-            const colour = drawing.avoid ? "#9b2f2a" : "#1f5d46";
+            const colour = drawing.avoid ? AVOID : WANT;
             draw.setModeStyles(drawing.shape, {
                 fillColor: colour,
                 fillOpacity: 0.12,
@@ -274,7 +279,7 @@
             destinations.forEach((place) => place.point && bounds.extend([place.point.lon, place.point.lat]));
         }
         if (bounds.isEmpty()) return;
-        map!.fitBounds(bounds, { padding: 60, maxZoom: 15, duration: firstFrame ? 0 : GLIDE });
+        map!.fitBounds(bounds, { padding: 60, maxZoom: 14, duration: firstFrame ? 0 : GLIDE });
         firstFrame = false;
         framed = placed.length > 0;
     }
