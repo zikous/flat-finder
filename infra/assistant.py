@@ -8,10 +8,11 @@ import json
 import os
 import re
 import shutil
-import tempfile
 from pathlib import Path
 from typing import TypeVar
 
+from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKError, CLINotFoundError, ResultMessage, query
+from openai_codex import ApprovalMode, AsyncCodex, CodexError, ImageInput, Sandbox, TextInput
 from pydantic import BaseModel, ValidationError
 
 from infra.db import Database
@@ -57,117 +58,125 @@ def failure_message(stdout: str, stderr: str = "") -> str:
     return "The assistant could not finish this request. Check that it is signed in, then try again."
 
 
-async def run_tool(args: list[str], stdin: str, timeout: float, setup_help: str, cwd: str) -> str:
-    try:
-        process = await asyncio.create_subprocess_exec(
-            *args,
-            stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-            cwd=cwd,
-        )
-    except FileNotFoundError:
-        raise AssistantUnavailable(setup_help) from None
-
-    try:
-        out, err = await asyncio.wait_for(process.communicate(stdin.encode()), timeout)
-    except (TimeoutError, asyncio.CancelledError) as error:
-        if process.returncode is None:
-            process.kill()
-        await process.wait()
-        if isinstance(error, asyncio.CancelledError):
-            raise
-        raise AssistantUnavailable(f"The assistant took longer than {int(timeout)}s.") from None
-
-    if process.returncode:
-        raise AssistantUnavailable(failure_message(out.decode(errors="replace"), err.decode(errors="replace")))
-    return out.decode(errors="replace")
-
-
 class Tool:
     name = ""
     label = ""
-    binary = ""
     setup_help = ""
 
     def installed(self) -> bool:
-        return shutil.which(self.binary) is not None
+        raise NotImplementedError
 
     async def answer(self, prompt: str, schema: dict, system: str, photos: list[bytes], timeout: float) -> dict:
         raise NotImplementedError
 
+    async def close(self) -> None:
+        """Stop anything this tool keeps running between questions."""
+
 
 class Claude(Tool):
+    """Claude Code through Anthropic's Agent SDK: no tools, no saved session, the answer as validated JSON."""
+
     name = "claude"
     label = "Claude"
     binary = os.environ.get("FLAT_FINDER_CLAUDE", "claude")
     setup_help = "Claude Code is not available. Install it (https://claude.com/claude-code) and run `claude` once."
 
+    def installed(self) -> bool:
+        return shutil.which(self.binary) is not None
+
     async def answer(self, prompt: str, schema: dict, system: str, photos: list[bytes], timeout: float) -> dict:
-        args = [self.binary, "-p", "--json-schema", json.dumps(schema), "--tools", "", "--no-session-persistence"]
-        args += ["--system-prompt", system]
-        if MODEL:
-            args += ["--model", MODEL]
-        if photos:
-            # Photos travel as image blocks of one stream-json message; the answer comes back as a stream too.
-            args += ["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]
-            content = [{"type": "text", "text": prompt}]
-            for photo in photos:
-                data = base64.b64encode(photo).decode()
-                content.append(
-                    {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": data}}
-                )
-            stdin = json.dumps({"type": "user", "message": {"role": "user", "content": content}})
-        else:
-            args += ["--output-format", "json"]
-            stdin = prompt
-
-        with tempfile.TemporaryDirectory() as folder:
-            out = await run_tool(args, stdin, timeout, self.setup_help, folder)
-
+        options = ClaudeAgentOptions(
+            cli_path=shutil.which(self.binary),
+            system_prompt=system,
+            tools=[],
+            setting_sources=[],  # nothing from the user's own Claude settings or projects
+            output_format={"type": "json_schema", "schema": schema},
+            model=MODEL,
+            extra_args={"no-session-persistence": None},
+        )
         try:
-            if photos:
-                events = [json.loads(line) for line in out.splitlines() if line.strip()]
-                result = next(event for event in reversed(events) if event.get("type") == "result")
-            else:
-                result = json.loads(out)
-        except (json.JSONDecodeError, StopIteration):
-            raise AssistantUnavailable("Claude answered with something that is not JSON.") from None
+            async with asyncio.timeout(timeout):
+                result = None
+                async for message in query(prompt=self._prompt(prompt, photos), options=options):
+                    if isinstance(message, ResultMessage):
+                        result = message
+        except TimeoutError:
+            raise AssistantUnavailable(f"The assistant took longer than {int(timeout)}s.") from None
+        except CLINotFoundError:
+            raise AssistantUnavailable(self.setup_help) from None
+        except ClaudeSDKError as error:
+            raise AssistantUnavailable(failure_message(str(error), getattr(error, "stderr", None) or "")) from None
 
-        if result.get("is_error"):
-            raise AssistantUnavailable(failure_message(json.dumps(result)))
-        if result.get("structured_output") is not None:
-            return result["structured_output"]
+        if result is None:
+            raise AssistantUnavailable("Claude did not answer.")
+        if result.is_error:
+            raise AssistantUnavailable(failure_message(json.dumps({"result": result.result, "error": result.errors})))
+        if result.structured_output is not None:
+            return result.structured_output
         try:
-            return json.loads(result.get("result") or "")
+            return json.loads(result.result or "")
         except json.JSONDecodeError:
             raise AssistantUnavailable("Claude did not answer in the expected shape.") from None
 
+    @staticmethod
+    async def _prompt(text: str, photos: list[bytes]):
+        """The question as one message, its photos as image blocks."""
+        content: list[dict] = [{"type": "text", "text": text}]
+        for photo in photos:
+            data = base64.b64encode(photo).decode()
+            content.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": data}})
+        yield {"type": "user", "message": {"role": "user", "content": content}}
+
 
 class Codex(Tool):
+    """Codex through OpenAI's SDK. One Codex process stays running and each question is a fresh, throwaway thread."""
+
     name = "codex"
     label = "Codex"
-    binary = os.environ.get("FLAT_FINDER_CODEX", "codex")
     setup_help = "Codex is not available. Install the Codex CLI and run `codex login`."
 
+    def __init__(self):
+        self._codex: AsyncCodex | None = None
+        self._starting = asyncio.Lock()
+
+    def installed(self) -> bool:
+        # The SDK brings its own Codex; what is needed is a login.
+        return shutil.which("codex") is not None or (Path.home() / ".codex" / "auth.json").exists()
+
+    async def close(self) -> None:
+        codex, self._codex = self._codex, None
+        if codex:
+            await codex.close()
+
+    async def _client(self) -> AsyncCodex:
+        async with self._starting:
+            if self._codex is None:
+                self._codex = AsyncCodex()
+                await self._codex.__aenter__()
+            return self._codex
+
     async def answer(self, prompt: str, schema: dict, system: str, photos: list[bytes], timeout: float) -> dict:
-        with tempfile.TemporaryDirectory() as folder:
-            schema_file = Path(folder) / "schema.json"
-            answer_file = Path(folder) / "answer.json"
-            schema_file.write_text(json.dumps(strict_schema(schema)))
-            args = [self.binary, "exec", "--output-schema", str(schema_file), "--output-last-message", str(answer_file)]
-            args += ["--sandbox", "read-only", "--skip-git-repo-check", "--ephemeral"]
-            if MODEL:
-                args += ["--model", MODEL]
-            for number, photo in enumerate(photos, start=1):
-                photo_file = Path(folder) / f"photo-{number}.jpg"
-                photo_file.write_bytes(photo)
-                args.append(f"--image={photo_file}")
-            await run_tool([*args, "-"], f"{system}\n\n{prompt}", timeout, self.setup_help, folder)
-            try:
-                return json.loads(answer_file.read_text())
-            except (OSError, ValueError):
-                raise AssistantUnavailable("Codex did not answer with JSON.") from None
+        try:
+            async with asyncio.timeout(timeout):
+                codex = await self._client()
+                thread = await codex.thread_start(
+                    model=MODEL, sandbox=Sandbox.read_only, ephemeral=True, approval_mode=ApprovalMode.deny_all
+                )
+                content: list = [TextInput(f"{system}\n\n{prompt}")]
+                content += [ImageInput("data:image/jpeg;base64," + base64.b64encode(p).decode()) for p in photos]
+                turn = await thread.run(content, output_schema=strict_schema(schema))
+        except TimeoutError:
+            raise AssistantUnavailable(f"The assistant took longer than {int(timeout)}s.") from None
+        except (CodexError, OSError) as error:
+            self._codex = None  # start a fresh Codex next time
+            raise AssistantUnavailable(failure_message(str(error))) from None
+
+        if turn.error is not None:
+            raise AssistantUnavailable(failure_message(str(turn.error)))
+        try:
+            return json.loads(turn.final_response or "")
+        except ValueError:
+            raise AssistantUnavailable("Codex did not answer with JSON.") from None
 
 
 def strict_schema(schema: dict) -> dict:
@@ -240,6 +249,10 @@ class Assistant:
                     raise
                 await asyncio.sleep(pause)
         raise AssistantUnavailable("The assistant could not finish this request.")
+
+    async def close(self) -> None:
+        for tool in TOOLS.values():
+            await tool.close()
 
     def _working(self, change: int) -> None:
         self.working += change

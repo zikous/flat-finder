@@ -67,6 +67,7 @@ class Finder:
     async def stop(self) -> None:
         self.watcher.stop()
         await self.jobs.stop()
+        await self.assistant.close()
         await self.http.close()
         await self.db.close()
 
