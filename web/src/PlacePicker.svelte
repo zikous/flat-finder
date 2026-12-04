@@ -25,6 +25,11 @@
         const box = input.getBoundingClientRect();
         place = `top: ${box.bottom + 4}px; left: ${box.left}px; width: ${Math.max(box.width, 260)}px;`;
     }
+    // Popovers are moved with a transform, which would make "fixed" mean "inside the popover": the list goes to the body.
+    function toBody(node: HTMLElement) {
+        document.body.appendChild(node);
+        return { destroy: () => node.remove() };
+    }
     let timer: ReturnType<typeof setTimeout>;
 
     function typed() {
@@ -64,7 +69,7 @@
         autocomplete="off"
     />
     {#if open}
-        <ul class="suggestions" role="listbox" style={place}>
+        <ul class="suggestions" role="listbox" style={place} use:toBody>
             {#each suggestions as found}
                 <li>
                     <button type="button" onmousedown={() => pick(found)}>

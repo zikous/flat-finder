@@ -149,6 +149,9 @@
                             {/each}
                         </ul>
                     {/if}
+                    {#if seen}
+                        <p class="small muted">{seen} homes found · {done} checked</p>
+                    {/if}
                     {#if progress.facts}
                         <p class="small muted">
                             {progress.facts.placed} placed · {progress.facts.trips} journeys · {progress.facts.opened} pages
@@ -180,7 +183,6 @@
                 <span class="spinner"></span> Stopping
             {:else}
                 <span class="stop-square"></span> Stop
-                {#if seen}<span class="hunt-count num">{done}/{seen}</span>{/if}
             {/if}
         </button>
     {:else if reading}

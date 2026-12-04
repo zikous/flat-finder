@@ -996,11 +996,6 @@ input[type="number"]::-webkit-inner-spin-button {
 .btn.primary.hunt-progress::before {
     background: rgb(255 255 255 / 0.25);
 }
-.hunt-count {
-    font-size: 0.75rem;
-    font-weight: 500;
-    opacity: 0.75;
-}
 @keyframes sweep {
     from {
         transform: translateX(-100%);
@@ -1160,6 +1155,10 @@ input[type="number"]::-webkit-inner-spin-button {
     border-color: transparent;
     box-shadow: none;
 }
+.map-bar .place-picker input {
+    border-color: transparent;
+    box-shadow: none;
+}
 /* In a green area's editor: the parts of it to leave out. */
 .leave-out {
     display: grid;
@@ -1252,6 +1251,80 @@ input[type="number"]::-webkit-inner-spin-button {
 .map-chip[data-state="open"] {
     border-color: var(--line-2);
     box-shadow: var(--shadow-md);
+}
+/* A green area with what belongs to it: the parts left out, and the button to leave out another. */
+.chip-group {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+}
+.chip-caret {
+    width: 14px;
+    height: 14px;
+    margin-right: -4px;
+    fill: none;
+    stroke: var(--muted);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.part-chip {
+    display: inline-flex;
+    align-items: center;
+    height: 30px;
+    padding: 0 4px 0 11px;
+    font: 500 0.8125rem var(--font);
+    color: #b42318;
+    background: #fff6f5;
+    border: 1px solid #f6d2cd;
+    border-radius: 999px;
+    box-shadow: var(--shadow-sm);
+}
+.part-remove {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    margin-left: 2px;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+}
+.part-remove:hover {
+    background: #fbdcd8;
+}
+.part-remove svg,
+.leave-btn svg {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+}
+.leave-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 30px;
+    padding: 0 11px 0 8px;
+    font: 500 0.8125rem var(--font);
+    color: #b42318;
+    background: var(--surface);
+    border: 1px dashed #e8a9a1;
+    border-radius: 999px;
+    cursor: pointer;
+}
+.leave-btn:hover,
+.leave-btn[data-state="open"] {
+    background: #fff6f5;
+    border-style: solid;
+}
+.chip-editor > .btn {
+    justify-self: start;
 }
 .chip-sub {
     font-weight: 400;

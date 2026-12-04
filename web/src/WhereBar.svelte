@@ -79,6 +79,7 @@
 
     // Leaving out a part of a green area: a neighbourhood's outline, or a small circle around a street or station.
     let cutting = $state("");
+    let cutOpen = $state<string | null>(null);
     async function leaveOut(within: string, found: Suggestion) {
         cutting = "";
         busy.add(within);
@@ -213,125 +214,146 @@
         <div class="map-chips">
             {#each [...chips, ...loose] as chip (chip.id)}
                 {@const cut = chip.avoid ? [] : partsOf(chip.id)}
-                <Popover.Root open={edit?.id === chip.id} onOpenChange={(open) => openEditor(chip.id, open)}>
-                    <Popover.Trigger class="map-chip {chip.avoid ? 'avoid' : 'want'}">
-                        {#if draft.computing.has(chip.id) || busy.has(chip.id)}
-                            <span class="spinner small"></span>
-                        {:else}
-                            <span class="dot {chip.avoid ? 'bad' : 'good'}"></span>
-                        {/if}
-                        <span class="chip-label">{chip.label}</span>
-                        <span class="chip-sub">
-                            {chip.sub}{cut.length ? ` · ${cut.length} left out` : ""}
+                <div class="chip-group">
+                    <Popover.Root open={edit?.id === chip.id} onOpenChange={(open) => openEditor(chip.id, open)}>
+                        <Popover.Trigger class="map-chip {chip.avoid ? 'avoid' : 'want'}">
+                            {#if draft.computing.has(chip.id) || busy.has(chip.id)}
+                                <span class="spinner small"></span>
+                            {:else}
+                                <span class="dot {chip.avoid ? 'bad' : 'good'}"></span>
+                            {/if}
+                            <span class="chip-label">{chip.label}</span>
+                            <span class="chip-sub">
+                                {chip.sub}
+                            </span>
+                            <svg class="chip-caret" viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M7 10l5 5 5-5" />
+                            </svg>
+                        </Popover.Trigger>
+                        <Popover.Portal>
+                            <Popover.Content class="popover chip-editor" sideOffset={8} align="start">
+                                {#if edit}
+                                    <div class="editor-head">
+                                        <span class="dot {chip.avoid ? 'bad' : 'good'}"></span>
+                                        <h3>{chip.label}</h3>
+                                        <button
+                                            class="icon-btn danger"
+                                            aria-label={`Remove ${chip.label}`}
+                                            title="Remove"
+                                            onclick={() => remove(chip.id)}
+                                        >
+                                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                                <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+                                            </svg>
+                                        </button>
+                                    </div>
+                                    {#if chip.avoid}
+                                        <p class="editor-note">
+                                            Homes in {chip.label} are left out of the search.
+                                        </p>
+                                    {:else}
+                                        <div class="tabs-mini" role="tablist" aria-label="How">
+                                            {#each TABS as [how, label]}
+                                                <button
+                                                    role="tab"
+                                                    aria-selected={edit.how === how}
+                                                    onclick={() => edit && (edit.how = how)}
+                                                >
+                                                    {label}
+                                                </button>
+                                            {/each}
+                                        </div>
+                                        {#if edit.how === "minutes"}
+                                            <div class="editor-fields">
+                                                <label for="edit-minutes">Within</label>
+                                                <select id="edit-minutes" bind:value={edit.minutes}>
+                                                    {#each [...new Set( [...MINUTES, edit.minutes] )].sort((a, b) => a - b) as minutes}
+                                                        <option value={minutes}>{minutes} min</option>
+                                                    {/each}
+                                                </select>
+                                                <label for="edit-mode">By</label>
+                                                <select id="edit-mode" bind:value={edit.mode}>
+                                                    <option value="walk">On foot</option>
+                                                    <option value="transit">Public transport</option>
+                                                    <option value="cycle">Bike</option>
+                                                </select>
+                                            </div>
+                                        {:else if edit.how === "km"}
+                                            <div class="editor-fields">
+                                                <label for="edit-km">Within</label>
+                                                <span class="with-unit">
+                                                    <input
+                                                        id="edit-km"
+                                                        type="number"
+                                                        min="0.1"
+                                                        step="0.5"
+                                                        bind:value={edit.km}
+                                                    />
+                                                    <span>km</span>
+                                                </span>
+                                            </div>
+                                        {:else}
+                                            <p class="editor-note">Anywhere inside {chip.label}</p>
+                                        {/if}
+                                        <div class="editor-actions">
+                                            <button class="btn" onclick={() => (edit = null)}>Cancel</button>
+                                            <button class="btn primary" onclick={apply}>Apply</button>
+                                        </div>
+                                    {/if}
+                                {/if}
+                            </Popover.Content>
+                        </Popover.Portal>
+                    </Popover.Root>
+
+                    {#each cut as part (part.id)}
+                        <span class="part-chip">
+                            <span class="part-name">Not {part.label}</span>
+                            <button
+                                class="part-remove"
+                                aria-label={`Include ${part.label} again`}
+                                title="Include it again"
+                                onclick={() => draft.remove(part.id)}
+                            >
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                            </button>
                         </span>
-                    </Popover.Trigger>
-                    <Popover.Portal>
-                        <Popover.Content class="popover chip-editor" sideOffset={8} align="start">
-                            {#if edit}
-                                <div class="editor-head">
-                                    <span class="dot {chip.avoid ? 'bad' : 'good'}"></span>
-                                    <h3>{chip.label}</h3>
+                    {/each}
+
+                    {#if !chip.avoid}
+                        <Popover.Root
+                            open={cutOpen === chip.id}
+                            onOpenChange={(open) => (cutOpen = open ? chip.id : null)}
+                        >
+                            <Popover.Trigger class="leave-btn" title={`Leave a part of ${chip.label} out`}>
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+                                Leave out a part
+                            </Popover.Trigger>
+                            <Popover.Portal>
+                                <Popover.Content class="popover chip-editor" sideOffset={8} align="start">
+                                    <h3>Leave out of {chip.label}</h3>
+                                    <p class="editor-note">
+                                        Homes there won't be shown. Pick a street, estate or neighbourhood, or draw the
+                                        part yourself.
+                                    </p>
+                                    <PlacePicker
+                                        bind:value={cutting}
+                                        placeholder="Search a street, estate or area"
+                                        onPick={(found) => ((cutOpen = null), leaveOut(chip.id, found))}
+                                    />
                                     <button
-                                        class="icon-btn danger"
-                                        aria-label={`Remove ${chip.label}`}
-                                        title="Remove"
-                                        onclick={() => remove(chip.id)}
+                                        class="btn"
+                                        onclick={() => ((cutOpen = null), drawPart(chip.id, chip.label))}
                                     >
                                         <svg viewBox="0 0 24 24" aria-hidden="true">
-                                            <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+                                            <path d="M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3" />
                                         </svg>
+                                        Draw it on the map
                                     </button>
-                                </div>
-                                {#if chip.avoid}
-                                    <p class="editor-note">
-                                        Homes in {chip.label} are left out of the search.
-                                    </p>
-                                {:else}
-                                    <div class="tabs-mini" role="tablist" aria-label="How">
-                                        {#each TABS as [how, label]}
-                                            <button
-                                                role="tab"
-                                                aria-selected={edit.how === how}
-                                                onclick={() => edit && (edit.how = how)}
-                                            >
-                                                {label}
-                                            </button>
-                                        {/each}
-                                    </div>
-                                    {#if edit.how === "minutes"}
-                                        <div class="editor-fields">
-                                            <label for="edit-minutes">Within</label>
-                                            <select id="edit-minutes" bind:value={edit.minutes}>
-                                                {#each [...new Set( [...MINUTES, edit.minutes] )].sort((a, b) => a - b) as minutes}
-                                                    <option value={minutes}>{minutes} min</option>
-                                                {/each}
-                                            </select>
-                                            <label for="edit-mode">By</label>
-                                            <select id="edit-mode" bind:value={edit.mode}>
-                                                <option value="walk">On foot</option>
-                                                <option value="transit">Public transport</option>
-                                                <option value="cycle">Bike</option>
-                                            </select>
-                                        </div>
-                                    {:else if edit.how === "km"}
-                                        <div class="editor-fields">
-                                            <label for="edit-km">Within</label>
-                                            <span class="with-unit">
-                                                <input
-                                                    id="edit-km"
-                                                    type="number"
-                                                    min="0.1"
-                                                    step="0.5"
-                                                    bind:value={edit.km}
-                                                />
-                                                <span>km</span>
-                                            </span>
-                                        </div>
-                                    {:else}
-                                        <p class="editor-note">Anywhere inside {chip.label}</p>
-                                    {/if}
-                                    <div class="editor-actions">
-                                        <button class="btn" onclick={() => (edit = null)}>Cancel</button>
-                                        <button class="btn primary" onclick={apply}>Apply</button>
-                                    </div>
-
-                                    <div class="leave-out">
-                                        <h4>Leave out a part</h4>
-                                        {#if cut.length}
-                                            <ul class="leave-out-list">
-                                                {#each cut as part (part.id)}
-                                                    <li>
-                                                        <span class="dot bad"></span>
-                                                        <span class="chip-label">{part.label}</span>
-                                                        <button
-                                                            class="icon-btn"
-                                                            aria-label={`Stop leaving out ${part.label}`}
-                                                            onclick={() => draft.remove(part.id)}
-                                                        >
-                                                            <svg viewBox="0 0 24 24" aria-hidden="true">
-                                                                <path d="M6 6l12 12M18 6L6 18" />
-                                                            </svg>
-                                                        </button>
-                                                    </li>
-                                                {/each}
-                                            </ul>
-                                        {/if}
-                                        <div class="leave-out-add">
-                                            <PlacePicker
-                                                bind:value={cutting}
-                                                placeholder="A street, estate or neighbourhood"
-                                                onPick={(found) => leaveOut(chip.id, found)}
-                                            />
-                                            <button class="btn" onclick={() => drawPart(chip.id, chip.label)}>
-                                                Draw
-                                            </button>
-                                        </div>
-                                    </div>
-                                {/if}
-                            {/if}
-                        </Popover.Content>
-                    </Popover.Portal>
-                </Popover.Root>
+                                </Popover.Content>
+                            </Popover.Portal>
+                        </Popover.Root>
+                    {/if}
+                </div>
             {/each}
         </div>
     {/if}
