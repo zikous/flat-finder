@@ -3,7 +3,6 @@
 // page is rebuilt while the renter types: only what the server works out (travel-time areas) is taken from it.
 import { api, errorMessage, type Point, type Search, type Suggestion, type Wishlist } from "./api";
 import { SvelteSet } from "svelte/reactivity";
-import { circle } from "./shapes";
 
 export const newId = () => Math.random().toString(36).slice(2, 10);
 
@@ -148,28 +147,22 @@ export class Draft {
         this.changed();
     }
 
-    addArea(label: string, geometry: GeoJSON.Geometry, avoid: boolean, point: Point | null) {
-        this.wishlist.zones.unshift({ id: newId(), label, geometry, avoid, point });
+    /** An area to search in, or with `within`, a part of a wanted place or area to leave out. */
+    addArea(label: string, geometry: GeoJSON.Geometry, point: Point | null, within: string | null = null) {
+        this.wishlist.zones.unshift({ id: newId(), label, geometry, avoid: !!within, point, within });
         this.changed();
     }
 
-    addDrawn(geometry: GeoJSON.Geometry, avoid: boolean) {
-        const count = this.wishlist.zones.filter((zone) => zone.avoid === avoid).length + 1;
-        this.addArea(`${avoid ? "Avoid" : "Area"} ${count}`, geometry, avoid, null);
+    addDrawn(geometry: GeoJSON.Geometry, within: string | null) {
+        const name = within ? "Drawn part" : "Drawn area";
+        const count = this.wishlist.zones.filter((zone) => zone.label.startsWith(name)).length + 1;
+        this.addArea(`${name} ${count}`, geometry, null, within);
     }
 
+    /** Remove a place or area, and the parts that were left out of it. */
     remove(id: string) {
         this.wishlist.destinations = this.wishlist.destinations.filter((d) => d.id !== id);
-        this.wishlist.zones = this.wishlist.zones.filter((z) => z.id !== id);
+        this.wishlist.zones = this.wishlist.zones.filter((z) => z.id !== id && z.within !== id);
         this.changed();
-    }
-
-    /** Avoid everything within `km` of an avoided area's centre, instead of the area itself. */
-    avoidAround(id: string, km: number, centre: Point) {
-        const zone = this.wishlist.zones.find((z) => z.id === id);
-        if (!zone) return;
-        zone.point = centre;
-        zone.radius_km = km;
-        zone.geometry = circle(centre, km);
     }
 }

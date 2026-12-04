@@ -25,6 +25,7 @@ export type Zone = {
     avoid: boolean;
     point?: Point | null; // where the area was found (named areas)
     radius_km?: number | null; // "within N km of" it, instead of the whole area
+    within?: string | null; // a part left out of a wanted place or area: that one's id
 };
 
 export type Wish = {
@@ -74,6 +75,7 @@ export type HuntProgress = {
     portals?: Record<string, PortalProgress>;
     facts?: { placed: number; opened: number; trips: number; read: number };
     checked?: { seen: number; rejected: number; finished: number; skipped: number };
+    current?: { title: string; fact: "listing" | "position" | "details" | "trip" | "wish" } | null;
     budget?: { pages: number; readings: number };
     assistant_problem?: string | null;
     matches?: number;
@@ -309,6 +311,15 @@ export const STAGES: Record<NonNullable<HuntProgress["stage"]>, string> = {
     scanning: "Searching the portals",
     checking: "Checking the homes",
     done: "Finishing",
+};
+
+// What the hunt is finding out about the home it is on.
+export const FACTS: Record<string, string> = {
+    listing: "Looking at",
+    position: "Placing on the map",
+    trip: "Timing the journey from",
+    details: "Opening the listing for",
+    wish: "Reading the ad and photos of",
 };
 
 export const PORTALS: Record<string, string> = {

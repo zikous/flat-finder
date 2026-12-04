@@ -65,6 +65,9 @@ class Zone(BaseModel):
     avoid: bool = False
     point: Point | None = Field(default=None, description="Leave unset; where the area was found")
     radius_km: float | None = Field(default=None, description="Only for 'within N km of' an area; else unset")
+    within: str | None = Field(
+        default=None, description="Leave unset; for a part left out of a wanted place or area, that one's id"
+    )
 
 
 class Wish(BaseModel):

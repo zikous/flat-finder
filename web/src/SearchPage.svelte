@@ -3,7 +3,7 @@
     // homes found. Only the panel changes between the two, so nothing on the page jumps around.
     import { onMount, tick } from "svelte";
     import { fly } from "svelte/transition";
-    import { api, errorMessage, STAGES, type Card, type Job, type Search, type Verdict } from "./api";
+    import { api, errorMessage, type Card, type Job, type Search, type Verdict } from "./api";
     import CriteriaPanel from "./CriteriaPanel.svelte";
     import { Draft } from "./draft.svelte";
     import HomesPanel from "./HomesPanel.svelte";
@@ -26,7 +26,7 @@
     let sort = $state<"score" | "price" | "newest">("score");
     let open = $state<string | null>(null);
     let mode = $state<"criteria" | "homes">("criteria");
-    let drawing = $state<{ avoid: boolean; shape: "polygon" } | null>(null);
+    let drawing = $state<{ avoid: boolean; shape: "polygon"; within?: string; label?: string } | null>(null);
     let renaming = $state(false);
 
     let running = $derived(job?.status === "running" || job?.status === "queued");
@@ -183,8 +183,6 @@
             .filter((portal) => portal.status === "blocked" || portal.status === "problem")
             .map((portal) => `${portal.label}: ${portal.message || "it refused the search"}`),
     );
-
-    let found = $derived(job?.progress?.checked?.seen ?? 0);
 </script>
 
 <div class="search-page">
@@ -243,6 +241,7 @@
                 {search}
                 {job}
                 ready={draft.ready && !request}
+                reading={!!request}
                 onFind={findHomes}
                 onStop={stopHunt}
                 onWatchChange={(watch) => search && (search = { ...search, watch })}
@@ -262,33 +261,22 @@
                 {drawing}
                 fitKey={`${mode}:${verdicts.join()}:${savedOnly}`}
                 onSelect={openListing}
-                onDrawn={(geometry, avoid) => {
+                onCancelDraw={() => (drawing = null)}
+                onDrawn={(geometry) => {
+                    const within = drawing?.within ?? null; // a part being cut out of a green area
                     drawing = null;
-                    draft?.addDrawn(geometry, avoid);
+                    draft?.addDrawn(geometry, within);
                 }}
             />
             {#if draft && mode === "criteria" && !request}
                 <WhereBar {draft} bind:drawing {toast} />
             {/if}
-            {#if request || running}
-                <div class="map-status" transition:fly={{ y: 8, duration: 200 }}>
-                    <div class="status-pill">
-                        <span class="spinner"></span>
-                        <div>
-                            <strong>
-                                {request ? "Reading your request" : STAGES[job?.progress?.stage ?? "areas"]}
-                            </strong>
-                            <span class="small muted">
-                                {#if request}“{request}”{:else if found}{found} homes looked at so far{:else}Starting…{/if}
-                            </span>
-                        </div>
-                    </div>
-                </div>
-            {/if}
         </section>
 
         <aside class="side-panel" aria-label={mode === "criteria" ? "Criteria" : "Homes"}>
-            {#if !draft || request}
+            {#if request}
+                <!-- the progress card above says what is happening; the criteria fill in when it is done -->
+            {:else if !draft}
                 <div class="panel-view">
                     {#each [1, 2, 3, 4] as _}<div class="skeleton-card"></div>{/each}
                 </div>

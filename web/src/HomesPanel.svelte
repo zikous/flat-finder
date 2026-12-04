@@ -97,7 +97,7 @@
             {#each blocked as problem}<p class="blocked-note small">{problem}</p>{/each}
             {#if cards.length === 0}
                 {#if hunting}
-                    {#each [1, 2, 3] as _}<div class="skeleton-card"></div>{/each}
+                    <p class="empty">Homes show up here as soon as they have been checked.</p>
                 {:else}
                     <p class="empty">{savedOnly ? "Nothing saved among these yet." : "Nothing here yet."}</p>
                 {/if}

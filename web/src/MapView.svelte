@@ -7,7 +7,7 @@
     import { TerraDrawMapLibreGLAdapter } from "terra-draw-maplibre-gl-adapter";
     import { onDestroy, onMount } from "svelte";
     import type { Card, Destination, Zone } from "./api";
-    import { circle } from "./shapes";
+    import { circle, clip } from "./shapes";
 
     let {
         homes,
@@ -19,17 +19,36 @@
         fitKey = "",
         onSelect,
         onDrawn,
+        onCancelDraw,
     }: {
         homes: Card[]; // the cards of the list being shown; those with a known position become markers
         destinations: Destination[];
         zones: Zone[];
         reach?: Record<string, number | GeoJSON.Geometry>; // per place: its reach area, or km for a rough circle
         selected?: string | null;
-        drawing?: { avoid: boolean; shape: "polygon" | "circle" } | null;
+        drawing?: { avoid: boolean; shape: "polygon" | "circle"; label?: string } | null; // label: the area cut into
         fitKey?: string; // when it changes (another tab), the map frames the new homes again
         onSelect: (key: string) => void;
         onDrawn?: (geometry: GeoJSON.Geometry, avoid: boolean) => void;
+        onCancelDraw?: () => void;
     } = $props();
+
+    // Red diagonal stripes: the usual way a map says "not here".
+    function stripes(): ImageData {
+        const size = 16;
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = size;
+        const pen = canvas.getContext("2d")!;
+        pen.strokeStyle = "rgba(214, 69, 53, 0.55)";
+        pen.lineWidth = 2;
+        for (const shift of [-size, 0, size]) {
+            pen.beginPath();
+            pen.moveTo(shift, size);
+            pen.lineTo(shift + size, 0);
+            pen.stroke();
+        }
+        return pen.getImageData(0, 0, size, size);
+    }
 
     let placed = $derived(homes.filter((home) => home.point));
     // The legend only names what is on the map right now.
@@ -71,20 +90,52 @@
                 id: "zones-fill",
                 type: "fill",
                 source: "zones",
-                paint: {
-                    "fill-color": ["case", ["get", "avoid"], AVOID, WANT],
-                    "fill-opacity": 0.12,
-                },
+                filter: ["!", ["get", "avoid"]],
+                paint: { "fill-color": WANT, "fill-opacity": 0.12 },
             });
             map!.addLayer({
                 id: "zones-line",
                 type: "line",
                 source: "zones",
-                paint: {
-                    "line-color": ["case", ["get", "avoid"], AVOID, WANT],
-                    "line-opacity": 0.8,
-                    "line-width": 1.5,
+                filter: ["!", ["get", "avoid"]],
+                paint: { "line-color": WANT, "line-opacity": 0.8, "line-width": 1.5 },
+            });
+            // A part left out of a green area: the green is wiped out and struck through with red stripes,
+            // edged in red and labelled, so it reads as "not here" at a glance.
+            map!.addImage("left-out", stripes(), { pixelRatio: 2 });
+            map!.addLayer({
+                id: "parts-base",
+                type: "fill",
+                source: "zones",
+                filter: ["get", "avoid"],
+                paint: { "fill-color": "#ffffff", "fill-opacity": 0.55 },
+            });
+            map!.addLayer({
+                id: "parts-fill",
+                type: "fill",
+                source: "zones",
+                filter: ["get", "avoid"],
+                paint: { "fill-pattern": "left-out" },
+            });
+            map!.addLayer({
+                id: "parts-line",
+                type: "line",
+                source: "zones",
+                filter: ["get", "avoid"],
+                paint: { "line-color": AVOID, "line-width": 2 },
+            });
+            map!.addLayer({
+                id: "parts-label",
+                type: "symbol",
+                source: "zones",
+                filter: ["get", "avoid"],
+                layout: {
+                    "text-field": ["concat", "Not here · ", ["get", "label"]],
+                    "text-font": ["Noto Sans Bold"],
+                    "text-size": 11,
+                    "text-max-width": 10,
                 },
+                paint: { "text-color": "#b42318", "text-halo-color": "#ffffff", "text-halo-width": 2 },
             });
 
             map!.addSource("homes", {
@@ -184,14 +235,25 @@
         };
     }
 
+    // The shape of a wanted place or area, for clipping the parts left out of it.
+    function shapeOf(id: string): GeoJSON.Geometry | null {
+        const zone = zones.find((z) => z.id === id);
+        if (zone?.geometry) return zone.geometry;
+        const place = destinations.find((d) => d.id === id);
+        const limit = reach[id];
+        if (!place?.point || limit == null) return null;
+        return typeof limit === "number" ? circle(place.point, limit) : limit;
+    }
+
     function zonesData(): GeoJSON.FeatureCollection {
-        const drawn: GeoJSON.Feature[] = zones
-            .filter((zone) => zone.geometry)
-            .map((zone) => ({
-                type: "Feature",
-                geometry: zone.geometry!,
-                properties: { avoid: zone.avoid, reach: false, label: zone.label },
-            }));
+        const drawn: GeoJSON.Feature[] = zones.flatMap((zone): GeoJSON.Feature[] => {
+            if (!zone.geometry) return [];
+            // A left-out part is only drawn where it cuts into its green area.
+            const around = zone.within ? shapeOf(zone.within) : null;
+            const geometry = around ? clip(zone.geometry, around) : zone.geometry;
+            if (!geometry) return [];
+            return [{ type: "Feature", geometry, properties: { avoid: zone.avoid, reach: false, label: zone.label } }];
+        });
         // A place's circle is the search area only when no drawn area replaces it (as the hunt does).
         const areaDrawn = zones.some((zone) => zone.geometry && !zone.avoid);
         const circles: GeoJSON.Feature[] = destinations
@@ -235,11 +297,11 @@
     $effect(() => {
         if (!ready || !draw) return;
         if (drawing) {
-            // Draw in the colour of what is being drawn: green for an area you want, red for one to avoid.
+            // Draw in the colour of what is being drawn: green for an area you want, red for a part to leave out.
             const colour = drawing.avoid ? AVOID : WANT;
             draw.setModeStyles(drawing.shape, {
                 fillColor: colour,
-                fillOpacity: 0.12,
+                fillOpacity: drawing.avoid ? 0.25 : 0.12,
                 outlineColor: colour,
                 outlineWidth: 2,
                 closingPointColor: colour,
@@ -288,9 +350,17 @@
 <div class="map-wrap">
     <div class="map" bind:this={container}></div>
     {#if drawing}
-        <div class="map-hint">
-            Click to draw the {drawing.avoid ? "area to avoid" : "area to search"}; click the first point again to
-            finish.
+        <div class="map-hint" class:avoid={drawing.avoid}>
+            <span class="dot {drawing.avoid ? 'bad' : 'good'}"></span>
+            <span>
+                <strong>
+                    {drawing.avoid
+                        ? `Leaving out a part of ${drawing.label ?? "your area"}`
+                        : "Drawing an area to live in"}
+                </strong>
+                Click to add corners, then click the first one to finish.
+            </span>
+            <button class="btn compact ghost" onclick={() => onCancelDraw?.()}>Cancel</button>
         </div>
     {/if}
     {#if shownVerdicts.length}

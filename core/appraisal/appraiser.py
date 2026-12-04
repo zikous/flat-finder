@@ -8,6 +8,9 @@ score they could still reach. Workers take the most promising listing, learn its
 A listing whose best possible score is below the guaranteed score of the current top N is "not fully
 checked": it can no longer reach the shortlist, so no more work is spent on it. Slow work never blocks fast
 work: every outside call waits on the limit of its own resource, not on a shared queue.
+
+A listing is only reported once it is finished, so nobody ever sees a half-judged home. While it works, the
+appraiser says which listing it is on and what it is finding out.
 """
 
 from __future__ import annotations
@@ -26,6 +29,7 @@ SHORTLIST = 30
 WORKERS = 16
 
 Update = Callable[[Listing, Appraisal, FactSheet], Awaitable[None]]
+Working = Callable[[Listing, str], None]  # the listing being worked on and the fact being learnt
 
 
 class Case:
@@ -48,11 +52,13 @@ class Appraiser:
         threshold: int,
         on_update: Update,
         shortlist: int = SHORTLIST,
+        on_work: Working | None = None,
     ):
         self.criteria = criteria
         self.learner = learner
         self.threshold = threshold
         self.on_update = on_update
+        self.on_work = on_work
         self.shortlist = shortlist
         self.weights = {c.id: weight_of(c) for c in criteria}
         self.total_weight = sum(self.weights.values()) or 1
@@ -75,7 +81,6 @@ class Appraiser:
         if case.rejected:
             await self._finish(case)
             return
-        await self.on_update(listing, self._appraisal(case, complete=False), case.sheet)
         self._push(case)
 
     def arrivals_done(self) -> None:
@@ -117,6 +122,8 @@ class Appraiser:
         if fact is None:
             await self._finish(case)
             return
+        if self.on_work:
+            self.on_work(case.sheet.listing, fact)
         await case.sheet.learn(fact)
         self._judge(case)
         if case.rejected or self._next_fact(case) is None:
@@ -189,7 +196,7 @@ class Appraiser:
                         outcome="unknown",
                         value=50,
                         confidence=0,
-                        reason="Not checked yet" if not complete else "Not checked",
+                        reason="Not checked",
                         hard=criterion.hard,
                     )
         return appraise(self.criteria, judgements, case.sheet.reading, self.threshold, complete or case.rejected)

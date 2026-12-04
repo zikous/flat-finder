@@ -28,7 +28,6 @@
     let note = $state("");
     let savedNote = $state("");
     let checking = $state(false);
-    let describing = $state(false);
     let strip = $state<HTMLDivElement>(); // the photos side by side, scrolled one at a time
     let current = $state(0); // the photo in view
     let broken = $state(new Set<string>()); // photos that fail to load are left out
@@ -39,7 +38,6 @@
             if (!active) return;
             if (!detail || note === savedNote) note = savedNote = next.feedback.note;
             detail = next;
-            if (next.appraisal.photo_notes.length) describing = false;
         } catch (error) {
             if (active) {
                 toast(errorMessage(error), "bad");
@@ -58,13 +56,6 @@
             active = false;
             stop();
         };
-    });
-
-    // A home that was never read (one refused early, say) gets its photos described as soon as it is opened.
-    $effect(() => {
-        if (!detail || describing || detail.appraisal.photo_notes.length || !detail.listing.photos.length) return;
-        describing = true;
-        api.checkNow(searchId, listingKey).catch(() => (describing = false));
     });
 
     // Photos keep their gallery number (the assistant's notes refer to it) even when broken ones are left out.
@@ -93,6 +84,8 @@
     let features = $derived([
         ...new Set((detail?.listing.features ?? []).map((f) => decode(f).trim()).filter(Boolean)),
     ]);
+    const availableOn = (when: string) =>
+        when === "now" ? "now" : new Date(when).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
     const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
     function scrollToPhoto(position: number) {
@@ -169,15 +162,9 @@
                                 loading="lazy"
                                 onerror={() => (broken = new Set([...broken, photo.url]))}
                             />
-                            <figcaption>
-                                {#if notes.get(photo.number)}
-                                    {notes.get(photo.number)}
-                                {:else if describing}
-                                    <span class="muted"><span class="spinner"></span> Describing the photos…</span>
-                                {:else if photo.kind === "floorplan"}
-                                    <span class="muted">Floorplan</span>
-                                {/if}
-                            </figcaption>
+                            {#if notes.get(photo.number) || photo.kind === "floorplan"}
+                                <figcaption>{notes.get(photo.number) ?? "Floorplan"}</figcaption>
+                            {/if}
                         </figure>
                     {/each}
                 </div>
@@ -213,7 +200,7 @@
                             {listing.size_sqft.toLocaleString("en-GB")} sq ft
                         </li>{/if}
                     {#if listing.furnishing}<li>{listing.furnishing}</li>{/if}
-                    {#if listing.available}<li>Available {listing.available}</li>{/if}
+                    {#if listing.available}<li>Available {availableOn(listing.available)}</li>{/if}
                 </ul>
                 <ListingActions
                     saved={detail.feedback.state === "saved"}

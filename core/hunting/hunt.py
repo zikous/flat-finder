@@ -97,8 +97,8 @@ class Hunter:
             raise ValueError("This search is not ready: answer the open questions first")
         started_at, started = now(), time.monotonic()
         outcome = HuntOutcome(search_id=search.id)
-        verdicts: dict[str, str] = {}  # listing key -> latest verdict in this hunt
-        progress = {"stage": "areas", "areas": [], "portals": {}, "facts": {}, "checked": {}, "eta_seconds": None}
+        verdicts: dict[str, str] = {}  # listing key -> verdict in this hunt
+        progress = {"stage": "areas", "areas": [], "portals": {}, "current": None, "eta_seconds": None}
 
         def publish() -> None:
             progress["facts"] = dict(learner.counts)
@@ -119,7 +119,7 @@ class Hunter:
         budget = Budget()
         learner = self._learner(search, budget)
 
-        async def on_update(listing: Listing, appraisal: Appraisal, sheet: FactSheet) -> None:
+        async def finished(listing: Listing, appraisal: Appraisal, sheet: FactSheet) -> None:
             previous = self.appraisals.save(search.id, listing, appraisal)
             if appraisal.verdict == "match" and previous != "match" and appraisal.complete:
                 outcome.new_matches.append(listing.key)
@@ -131,12 +131,14 @@ class Hunter:
                 )
             publish()
 
-        appraiser = Appraiser(criteria, learner, search.threshold, on_update)
+        def working_on(listing: Listing, fact: str) -> None:
+            progress["current"] = {"title": listing.title or listing.address, "fact": fact.split(":", 1)[0]}
+            publish()
+
+        appraiser = Appraiser(criteria, learner, search.threshold, finished, on_work=working_on)
         publish()
 
         areas = await self.areas(wishlist)
-        progress["areas"] = areas
-        progress["stage"] = "scanning"
         filters = ScanFilters(
             max_rent=round(wishlist.budget.max * (1 + wishlist.budget.tolerance_pct / 100)),
             min_rent=wishlist.budget.min,
@@ -146,6 +148,8 @@ class Hunter:
             rooms=wishlist.rooms,
         )
         portals = [portal for portal in self.portals if portal.supports(filters)]
+        progress["areas"] = areas
+        progress["stage"] = "scanning"
         for portal in portals:
             progress["portals"][portal.name] = {
                 "label": portal.label,
@@ -153,7 +157,7 @@ class Hunter:
                 "found": 0,
                 "areas_done": 0,
                 "areas_total": len(areas),
-                "complete": True,
+                "complete": True,  # every area read to its last page, so a home missing from it has gone
                 "failed": 0,
                 "blocked": False,
                 "message": "",
@@ -198,6 +202,7 @@ class Hunter:
                 self.appraisals.mark_removed(search.id, name, started_at)
         outcome.portals = progress["portals"]
         progress["stage"] = "done"
+        progress["current"] = None
         publish()
         self.db.commit()
         return outcome
@@ -220,32 +225,36 @@ class Hunter:
         """Appraise one listing completely: its own page, travel times and the assistant's reading."""
         if search.wishlist is None:
             raise ValueError("This search is not ready: answer the open questions first")
-        learner = self._learner(search, Budget(details=1, readings=2))
+        budget = Budget(details=1, readings=2)
+        learner = self._learner(search, budget)
+        progress: dict = {"stage": "checking", "current": None}
         latest: list[Appraisal] = []
 
-        async def on_update(found: Listing, appraisal: Appraisal, sheet: FactSheet) -> None:
+        def publish() -> None:
+            progress["facts"] = dict(learner.counts)
+            progress["checked"] = dict(appraiser.counts)
+            report(progress)
+
+        async def finished(found: Listing, appraisal: Appraisal, sheet: FactSheet) -> None:
             self.appraisals.save(search.id, found, appraisal)
             latest.append(appraisal)
             self.events.publish(
                 "hunt.listing", {"search_id": search.id, "card": card(found, appraisal, sheet.known.get("position"))}
             )
-            report({"stage": "checking", "facts": dict(learner.counts)})
+            publish()
 
-        appraiser = Appraiser(criteria_for(search.wishlist), learner, search.threshold, on_update, shortlist=10**6)
+        def working_on(found: Listing, fact: str) -> None:
+            progress["current"] = {"title": found.title or found.address, "fact": fact.split(":", 1)[0]}
+            publish()
+
+        appraiser = Appraiser(
+            criteria_for(search.wishlist), learner, search.threshold, finished, shortlist=10**6, on_work=working_on
+        )
         await appraiser.add(listing)
         appraiser.arrivals_done()
         await appraiser.run()
 
-        # A listing that failed early (a refused one) was never read: read it anyway, for its photo notes.
         appraisal = latest[-1]
-        if listing.photos and not appraisal.photo_notes:
-            sheet = FactSheet(self.listings.get(listing.key) or listing, learner)
-            reading = await learner.read(sheet)
-            if reading:
-                appraisal = appraisal.model_copy(
-                    update={"photo_notes": reading.photo_notes, "risks": reading.risks, "condition": reading.condition}
-                )
-                await on_update(sheet.listing, appraisal, sheet)
         self.db.commit()
         return appraisal
 

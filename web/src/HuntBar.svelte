@@ -1,12 +1,13 @@
 <script lang="ts">
     // The search's actions, in the same place on both screens: find homes (or stop), the hunt's details, watching.
     import { Popover } from "bits-ui";
-    import { api, errorMessage, STAGES, type Job, type Search, type Watch } from "./api";
+    import { api, errorMessage, FACTS, STAGES, type Job, type Search, type Watch } from "./api";
 
     let {
         search,
         job,
         ready,
+        reading = false,
         onFind,
         onStop,
         onWatchChange,
@@ -15,6 +16,7 @@
         search: Search;
         job: Job | null;
         ready: boolean;
+        reading?: boolean; // the assistant is still reading the request typed on the home page
         onFind: () => Promise<void>;
         onStop: () => Promise<void>;
         onWatchChange: (watch: Watch | null) => void;
@@ -25,6 +27,20 @@
     let progress = $derived(job?.progress ?? {});
     let portals = $derived(Object.entries(progress.portals ?? {}));
     let starting = $state(false);
+    // The button is the progress bar: it fills as the last homes are checked.
+    let seen = $derived(progress.checked?.seen ?? 0);
+    let done = $derived((progress.checked?.finished ?? 0) + (progress.checked?.rejected ?? 0));
+    // While the sites are still being searched the total isn't known, so it sweeps instead of filling.
+    let share = $derived(progress.stage === "checking" && seen ? done / seen : null);
+    let status = $derived(
+        [
+            STAGES[progress.stage ?? "areas"],
+            seen ? `${seen} found, ${done} checked` : "",
+            progress.current ? `${FACTS[progress.current.fact]} ${progress.current.title}` : "",
+        ]
+            .filter(Boolean)
+            .join("\n"),
+    );
     let stopping = $state(false);
 
     const INTERVALS = [
@@ -139,6 +155,9 @@
                             read · {progress.facts.read} checked by the assistant
                         </p>
                     {/if}
+                    {#if running && progress.current}
+                        <p class="small muted">{FACTS[progress.current.fact]} {progress.current.title}</p>
+                    {/if}
                     {#if progress.assistant_problem}
                         <p class="small bad-text">The assistant is unavailable: {progress.assistant_problem}</p>
                     {/if}
@@ -148,8 +167,25 @@
     {/if}
 
     {#if running}
-        <button class="btn stop" onclick={stop} disabled={stopping}>
-            {#if stopping}<span class="spinner"></span> Stopping{:else}<span class="stop-square"></span> Stop{/if}
+        <button
+            class="btn stop hunt-progress"
+            class:sweeping={share === null}
+            style:--share={share ?? 0}
+            onclick={stop}
+            disabled={stopping}
+            title={status}
+            aria-label={`Stop. ${status}`}
+        >
+            {#if stopping}
+                <span class="spinner"></span> Stopping
+            {:else}
+                <span class="stop-square"></span> Stop
+                {#if seen}<span class="hunt-count num">{done}/{seen}</span>{/if}
+            {/if}
+        </button>
+    {:else if reading}
+        <button class="btn primary hunt-progress sweeping" disabled>
+            <span class="spinner light"></span> Reading
         </button>
     {:else}
         <button class="btn primary" onclick={find} disabled={!ready || starting}>

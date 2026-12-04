@@ -1,6 +1,21 @@
-// Small geometry helpers for the map: good enough at city scale, no library needed.
+// Small geometry helpers for the map: good enough at city scale.
 
+import polygonClipping, { type Geom } from "polygon-clipping";
 import type { Point } from "./api";
+
+type Area = GeoJSON.Polygon | GeoJSON.MultiPolygon;
+const isArea = (g: GeoJSON.Geometry): g is Area => g.type === "Polygon" || g.type === "MultiPolygon";
+
+/** The part of `shape` inside `within`, or null when they don't overlap. Non-areas are returned as they are. */
+export function clip(shape: GeoJSON.Geometry, within: GeoJSON.Geometry): GeoJSON.Geometry | null {
+    if (!isArea(shape) || !isArea(within)) return shape;
+    try {
+        const inside = polygonClipping.intersection(shape.coordinates as Geom, within.coordinates as Geom);
+        return inside.length ? { type: "MultiPolygon", coordinates: inside } : null;
+    } catch {
+        return shape; // a malformed outline: show it whole rather than not at all
+    }
+}
 
 /** A circle of `km` around a point, as a GeoJSON polygon. */
 export function circle(center: Point, km: number): GeoJSON.Polygon {
