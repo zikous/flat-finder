@@ -51,7 +51,7 @@ class Finder:
             self.travel,
             Reader(self.assistant, self.gallery),
         )
-        self.jobs = Jobs(self.db, self.events)
+        self.jobs = Jobs(self.db, self.events, self.country.code)
         self.jobs.handle("hunt", self._run_hunt)
         self.jobs.handle("check_listing", self._run_check)
         self.alerts = Alerts(self.db, self.events)
@@ -60,7 +60,7 @@ class Finder:
     async def start(self) -> None:
         self.db.start()
         self.jobs.start()
-        self.watcher.start()
+        self.watcher.start(self.country.code)
 
     async def stop(self) -> None:
         self.watcher.stop()
@@ -258,7 +258,7 @@ class Finder:
         return outcome.model_dump()
 
     async def _run_check(self, job: Job, report) -> dict:
-        search = self.searches.get(job.payload["search_id"])
+        search = self._usable(self.searches.get(job.payload["search_id"]))
         listing = self.listings.get(job.payload["key"])
         if listing is None:
             raise NotFound("That listing is not stored any more")
@@ -339,7 +339,7 @@ class Finder:
         """Every saved listing across all searches."""
         return [
             {**self._card(row), "search_id": row["search_id"], "search_name": row["search_name"]}
-            for row in self.appraisals.shortlist()
+            for row in self.appraisals.shortlist(self.country.code)
         ]
 
     # --- watching ------------------------------------------------------------------------------------------------
@@ -349,7 +349,7 @@ class Finder:
     ) -> dict:
         """Hunt this search again every `interval_minutes` (optionally only between two HH:MM times), with alerts
         for new matches and price drops."""
-        if not self.searches.get(search_id).ready:
+        if not self._usable(self.searches.get(search_id)).ready:
             raise ValueError("Answer the open questions first: this search can't be watched yet")
         return self.watcher.watch(search_id, interval_minutes, active_start, active_end)
 

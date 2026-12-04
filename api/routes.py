@@ -24,7 +24,7 @@ AGENT = ["agent"]
 
 AGENT_INSTRUCTIONS = """Flat Finder finds homes to rent in the country the server is set up for (the UK by default) and
 judges each one against what the renter wants: budget, places to be near or commute to, areas, and wishes checked in the
-listing's text and photos.
+listing's text and photos. Use country to check the available listing coverage before starting a search.
 Typical flow: create_search -> read_brief (the renter's own words) -> answer_questions until the search is
 ready -> start_hunt -> wait_for_job (repeat until done) -> get_results -> explain_listing for details.
 Tell the renter what you changed. Results are match, maybe or reject, each with plain-English reasons."""
@@ -85,7 +85,7 @@ class AssistantChoice(BaseModel):
     name: str
 
 
-@router.get("/country")
+@router.get("/country", tags=AGENT)
 async def country(app: App):
     """The country this setup searches in (currency, portals, how to write amounts), and the others known."""
     return app.country_info()

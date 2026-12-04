@@ -6,7 +6,7 @@
     import { TerraDraw, TerraDrawCircleMode, TerraDrawPolygonMode } from "terra-draw";
     import { TerraDrawMapLibreGLAdapter } from "terra-draw-maplibre-gl-adapter";
     import { onDestroy, onMount } from "svelte";
-    import type { Card, Destination, Zone } from "./api";
+    import { country, type Card, type Destination, type Zone } from "./api";
     import { circle, clip } from "./shapes";
 
     let {
@@ -78,9 +78,15 @@
         map = new maplibregl.Map({
             container,
             style: STYLE,
-            center: [-1.9, 52.5],
-            zoom: 5.5,
-            attributionControl: { compact: true },
+            center: country.map_center,
+            zoom: country.map_zoom,
+            attributionControl: {
+                compact: true,
+                customAttribution: [
+                    '<a href="https://transitous.org/sources/">Transitous</a>',
+                    ...(country.code === "us" ? ['ZIP data © <a href="https://www.geonames.org/">GeoNames</a>'] : []),
+                ],
+            },
         });
         map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
 

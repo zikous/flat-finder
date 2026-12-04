@@ -48,7 +48,8 @@ Handler = Callable[[Job, Report], Awaitable[dict]]
 
 
 class Jobs:
-    def __init__(self, db: Database, events: EventBus):
+    def __init__(self, db: Database, events: EventBus, country: str):
+        self.country = country
         self.db = db
         self.events = events
         self._handlers: dict[str, Handler] = {}
@@ -135,7 +136,7 @@ class Jobs:
     # --- running -------------------------------------------------------------------------------------------------
 
     def start(self) -> None:
-        interrupted = self.db.all("SELECT * FROM jobs WHERE status='running'")
+        interrupted = self._for_country("running")
         for row in interrupted:
             job = self._from_row(row)
             self._set(job.id, status="interrupted", finished_at=now(), error="The app stopped while this was running")
@@ -157,13 +158,20 @@ class Jobs:
                 self._running[job.id] = asyncio.create_task(self._run(job))
             await self._wake.wait()
 
+    def _for_country(self, status: str) -> list[dict]:
+        return self.db.all(
+            """SELECT j.* FROM jobs j JOIN searches s ON s.id=json_extract(j.payload, '$.search_id')
+               WHERE j.status=? AND s.country=? ORDER BY j.priority DESC, j.id""",
+            (status, self.country),
+        )
+
     def _next_jobs(self) -> list[Job]:
         running_kinds: dict[str, int] = {}
         for job_id in self._running:
             job = self.get(job_id)
             if job:
                 running_kinds[job.kind] = running_kinds.get(job.kind, 0) + 1
-        rows = self.db.all("SELECT * FROM jobs WHERE status='queued' ORDER BY priority DESC, id")
+        rows = self._for_country("queued")
         chosen = []
         for row in rows:
             job = self._from_row(row)

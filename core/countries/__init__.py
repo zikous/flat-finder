@@ -28,6 +28,10 @@ class Country(ABC):
     place_hint = "A place, station, street or postcode"  # placeholder of the place box
     example_brief = ""  # shown as the example on the home page
 
+    coverage = ""
+    map_center = (-1.9, 52.5)
+    map_zoom = 5.5
+
     def money(self, amount: float) -> str:
         """An amount the way this country writes it. Override when the symbol goes after the number."""
         return f"{self.symbol}{round(amount):,}"
@@ -39,6 +43,9 @@ class Country(ABC):
             "name": self.name,
             "currency": self.currency,
             "symbol": self.symbol,
+            "coverage": self.coverage,
+            "map_center": self.map_center,
+            "map_zoom": self.map_zoom,
             "locale": self.locale,
             "place_hint": self.place_hint,
             "example_brief": self.example_brief,
@@ -60,8 +67,9 @@ class Country(ABC):
 
 def countries() -> dict[str, Country]:
     from core.countries.uk import UnitedKingdom  # imported late: each country imports from the core
+    from core.countries.us import UnitedStates
 
-    return {country.code: country for country in (UnitedKingdom(),)}
+    return {country.code: country for country in (UnitedKingdom(), UnitedStates())}
 
 
 class OutsideCountry(Exception):

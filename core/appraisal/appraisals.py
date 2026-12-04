@@ -136,13 +136,14 @@ class Appraisals:
             notes.append(f"{verb} {title}" + (f": {row['note']}" if row["note"] else ""))
         return notes
 
-    def shortlist(self) -> list[dict]:
+    def shortlist(self, country: str) -> list[dict]:
         rows = self.db.all(
             """SELECT a.search_id, s.name AS search_name, a.listing_key, a.verdict, a.score, a.data AS appraisal,
                       a.first_seen, a.removed_at, l.data AS listing, f.state, f.note
                FROM feedback f JOIN appraisals a ON a.search_id=f.search_id AND a.listing_key=f.listing_key
                JOIN listings l ON l.key=f.listing_key JOIN searches s ON s.id=f.search_id
-               WHERE f.state='saved' ORDER BY f.updated_at DESC"""
+               WHERE f.state='saved' AND s.country=? ORDER BY f.updated_at DESC""",
+            (country,),
         )
         return [_decoded(row) for row in rows]
 

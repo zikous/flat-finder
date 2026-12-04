@@ -60,9 +60,11 @@ class Watcher:
         self.scheduler = AsyncIOScheduler(timezone=timezone.utc)
         jobs.after.append(self.after_job)
 
-    def start(self) -> None:
+    def start(self, country: str) -> None:
         self.scheduler.start()
-        for watch in self.db.all("SELECT * FROM watches"):
+        for watch in self.db.all(
+            "SELECT w.* FROM watches w JOIN searches s ON s.id=w.search_id WHERE s.country=?", (country,)
+        ):
             self._schedule(watch)
 
     def stop(self) -> None:
@@ -101,7 +103,7 @@ class Watcher:
             args=[watch["search_id"]],
             id=f"watch:{watch['search_id']}",
             replace_existing=True,
-            next_run_time=datetime.now(timezone.utc) + timedelta(seconds=5) if not watch["baseline_done"] else None,
+            **({} if watch["baseline_done"] else {"next_run_time": datetime.now(timezone.utc) + timedelta(seconds=5)}),
         )
 
     async def _due(self, search_id: int) -> None:

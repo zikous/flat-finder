@@ -312,6 +312,9 @@ export type CountryInfo = {
     currency: string;
     symbol: string;
     locale: string;
+    coverage: string;
+    map_center: [number, number];
+    map_zoom: number;
     place_hint: string;
     example_brief: string;
     portals: { name: string; label: string }[];
@@ -322,6 +325,9 @@ export const country: CountryInfo = {
     currency: "GBP",
     symbol: "£",
     locale: "en-GB",
+    coverage: "",
+    map_center: [-1.9, 52.5],
+    map_zoom: 5.5,
     place_hint: "A place, station, street or postcode",
     example_brief: "",
     portals: [],

@@ -89,10 +89,29 @@ running when you closed it picks up where it left off.
 
 Everything specific to one country sits behind a `Country` in `core/countries`, the same way Claude and Codex
 sit behind one assistant interface: the map data, the journey planner, the property portals, the currency and the
-wording the web app shows (the web app asks the server, so it has no country hard-coded). Only the UK is set up
-so far. To add a country, write a package next to `core/countries/uk`, add it to `countries()`, and start with
+wording the web app shows (the web app asks the server, so it has no country hard-coded). The UK is the default. The US has limited listing coverage, described below. To add a country, write a package next to `core/countries/uk`, add it to `countries()`, and start with
 `FLAT_FINDER_COUNTRY=<code>`. Each search remembers the country it was made for; searches made for another
 country than the one running are listed apart on the home page and can't be opened or hunted until you switch.
+
+## United States
+
+Run `FLAT_FINDER_COUNTRY=us uv run python main.py` and open http://localhost:8765.
+Manual search works without an assistant login. Reading a natural-language brief or appraising photos uses
+the existing signed-in Claude or Codex integration.
+
+US place and ZIP lookups work across the country. The first listing source is
+[San Francisco DAHLIA](https://housing.sfgov.org/), the city's affordable-housing portal.
+Live inventory covers San Francisco income-restricted apartments. Searches elsewhere have no listing source yet.
+Market-rate apartments and shared rooms are still missing. Results represent advertised floor plans, with
+starting rents where prices vary. Applicants must check eligibility and deadlines on the city listing.
+The adapter filters out sales, closed applications, and waitlist-only offers. Listing positions are approximate ZIP centers.
+
+| UK service | US service |
+| --- | --- |
+| Rightmove, OnTheMarket, SpareRoom | [DAHLIA public listings API](https://housing.sfgov.org/api/v1/listings) ([portal source](https://github.com/SFDigitalServices/sf-dahlia-web)), limited to the inventory above |
+| postcodes.io | [GeoNames US postal download](https://download.geonames.org/export/zip/) (CC BY 4.0), searched locally by approximate ZIP center |
+| Photon, Nominatim and ONS | US-filtered [Photon](https://github.com/komoot/photon) for suggestions and [Nominatim](https://nominatim.org/) for boundaries |
+| Transitous, OpenFreeMap | Same providers. Transit journeys use San Francisco local time for the current inventory, with a labeled estimate when routing is unavailable. |
 
 ## Heads up
 

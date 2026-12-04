@@ -89,6 +89,7 @@
                 country.portals.map((portal) => portal.label),
             )} and check every home for you.
         </p>
+        {#if country.coverage}<p>{country.coverage}</p>{/if}
         <form
             class="composer"
             onsubmit={(event) => {

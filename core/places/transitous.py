@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 from datetime import datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from shapely.geometry import Point as Spot
 
@@ -16,6 +17,7 @@ from core.places.geo import Point
 from core.places.travel import WALK_KMH, Mode, Travel, Trip, _to_geojson, steady_reach
 from infra.http import Blocked, Broken, Gone, SmartClient
 
+HEADERS = {"User-Agent": "FlatFinder/0.1 (+https://github.com/zikous/flat-finder)"}
 PLANNER = "https://api.transitous.org/api/v5/plan"
 REACHABLE = "https://api.transitous.org/api/v1/one-to-all"
 LAST_WALK_MAX_KM = 1.2  # nobody walks further than this from the station to the door
@@ -26,15 +28,16 @@ def _rounded(point: Point) -> str:
     return f"{round(point.lat * 700) / 700:.4f},{round(point.lon * 450) / 450:.4f}"
 
 
-def _next_weekday_morning() -> str:
-    day = datetime.now().date() + timedelta(days=1)
+def _next_weekday_morning(zone: ZoneInfo | None = None) -> str:
+    day = datetime.now(zone).date() + timedelta(days=1)
     while day.weekday() >= 5:
         day += timedelta(days=1)
-    return datetime.combine(day, time(8, 45)).astimezone().isoformat()
+    return datetime.combine(day, time(8, 45), tzinfo=zone).astimezone().isoformat()
 
 
 class Transitous(Travel):
-    def __init__(self, http: SmartClient):
+    def __init__(self, http: SmartClient, timezone: str | None = None):
+        self.zone = ZoneInfo(timezone) if timezone else None
         self.http = http
 
     async def trip(self, origin: Point, destination: Point, mode: Mode = "transit") -> Trip:
@@ -43,11 +46,13 @@ class Transitous(Travel):
 
         params = {"fromPlace": _rounded(origin), "toPlace": _rounded(destination)}
         if mode == "transit":
-            params |= {"time": _next_weekday_morning(), "arriveBy": "true"}
+            params |= {"time": _next_weekday_morning(self.zone), "arriveBy": "true"}
         else:
             params |= {"directModes": "BIKE", "transitModes": ""}
         try:
-            response = await self.http.get(PLANNER, params=params, cache_for=14 * 86400, limit="transit")
+            response = await self.http.get(
+                PLANNER, params=params, cache_for=14 * 86400, limit="transit", headers=HEADERS
+            )
             plan = response.json()
         except (Blocked, Broken, Gone, ValueError):
             return self.estimate(origin, destination, mode)
@@ -73,11 +78,13 @@ class Transitous(Travel):
         params = {
             "one": f"{destination.lat},{destination.lon}",
             "maxTravelTime": math.ceil(minutes),
-            "time": _next_weekday_morning(),
+            "time": _next_weekday_morning(self.zone),
             "arriveBy": "true",
         }
         try:
-            response = await self.http.get(REACHABLE, params=params, cache_for=14 * 86400, limit="transit")
+            response = await self.http.get(
+                REACHABLE, params=params, cache_for=14 * 86400, limit="transit", headers=HEADERS
+            )
             stops = response.json().get("all") or []
         except (Blocked, Broken, Gone, ValueError):
             return None
