@@ -90,15 +90,24 @@
                 id: "zones-fill",
                 type: "fill",
                 source: "zones",
-                filter: ["!", ["get", "avoid"]],
+                filter: ["all", ["!", ["get", "avoid"]], ["!", ["get", "also"]]],
                 paint: { "fill-color": WANT, "fill-opacity": 0.12 },
             });
             map!.addLayer({
                 id: "zones-line",
                 type: "line",
                 source: "zones",
-                filter: ["!", ["get", "avoid"]],
+                filter: ["all", ["!", ["get", "avoid"]], ["!", ["get", "also"]]],
                 paint: { "line-color": WANT, "line-opacity": 0.8, "line-width": 1.5 },
+            });
+            // What a place's travel time or distance reaches, when a whole area is drawn as well: both have to
+            // hold, so it is kept on the map as a dashed outline instead of being hidden by the area.
+            map!.addLayer({
+                id: "reach-also",
+                type: "line",
+                source: "zones",
+                filter: ["get", "also"],
+                paint: { "line-color": WANT, "line-opacity": 0.9, "line-width": 2, "line-dasharray": [2, 2] },
             });
             // A part left out of a green area: the green is wiped out and struck through with red stripes,
             // edged in red and labelled, so it reads as "not here" at a glance.
@@ -252,19 +261,26 @@
             const around = zone.within ? shapeOf(zone.within) : null;
             const geometry = around ? clip(zone.geometry, around) : zone.geometry;
             if (!geometry) return [];
-            return [{ type: "Feature", geometry, properties: { avoid: zone.avoid, reach: false, label: zone.label } }];
+            return [
+                {
+                    type: "Feature",
+                    geometry,
+                    properties: { avoid: zone.avoid, reach: false, also: false, label: zone.label },
+                },
+            ];
         });
-        // A place's circle is the search area only when no drawn area replaces it (as the hunt does).
+        // A place's reach is the search area when no area is drawn (as the hunt does); next to a drawn area it is
+        // one more thing a home has to satisfy, drawn as a dashed outline.
         const areaDrawn = zones.some((zone) => zone.geometry && !zone.avoid);
         const circles: GeoJSON.Feature[] = destinations
-            .filter((place) => !areaDrawn && place.point && reach[place.id])
+            .filter((place) => place.point && reach[place.id])
             .map((place) => ({
                 type: "Feature",
                 geometry:
                     typeof reach[place.id] === "number"
                         ? circle(place.point!, reach[place.id] as number)
                         : (reach[place.id] as GeoJSON.Geometry),
-                properties: { avoid: false, reach: true, label: place.label },
+                properties: { avoid: false, reach: true, also: areaDrawn, label: place.label },
             }));
         return { type: "FeatureCollection", features: [...circles, ...drawn] };
     }
