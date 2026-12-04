@@ -88,6 +88,13 @@
 
     const ICON = { pass: "✓", stretch: "≈", fail: "✕", unknown: "?" };
 
+    // Portals send features with stray HTML entities and repeats ("Fulham &amp; Kings Road" next to "Fulham & ...").
+    const decode = (text: string) => new DOMParser().parseFromString(text, "text/html").body.textContent ?? text;
+    let features = $derived([
+        ...new Set((detail?.listing.features ?? []).map((f) => decode(f).trim()).filter(Boolean)),
+    ]);
+    const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
     function scrollToPhoto(position: number) {
         if (!strip || !photos.length) return;
         const target = (position + photos.length) % photos.length;
@@ -128,7 +135,17 @@
     aria-label="Home details"
     transition:fly={{ x: 40, duration: prefersReducedMotion.current ? 0 : 160 }}
 >
-    <button bind:this={backButton} class="btn compact back" onclick={onClose}>← Back to listings</button>
+    <div class="sheet-bar">
+        <button bind:this={backButton} class="btn compact ghost" onclick={onClose}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+            All homes
+        </button>
+        {#if detail}
+            <span class="badge {detail.appraisal.verdict}">
+                {VERDICTS[detail.appraisal.verdict]} · {Math.round(detail.appraisal.score)}
+            </span>
+        {/if}
+    </div>
 
     {#if !detail}
         <p class="muted"><span class="spinner"></span> Loading…</p>
@@ -182,20 +199,19 @@
 
         <div class="sheet-body">
             <header class="listing-overview">
-                <div class="row between wrap">
-                    <span class="badge {appraisal.verdict}">
-                        {VERDICTS[appraisal.verdict]} · {Math.round(appraisal.score)}
-                    </span>
-                    <span class="listing-rent">{money(listing.rent_pcm)} <span class="small muted">a month</span></span>
-                </div>
+                <p class="listing-rent">{money(listing.rent_pcm)} <span>a month</span></p>
                 <h2>{listing.title || listing.address}</h2>
-                <p class="muted">{listing.address}{listing.place.district ? ` · ${listing.place.district}` : ""}</p>
+                <p class="listing-address">
+                    {listing.address}{listing.place.district ? ` · ${listing.place.district}` : ""}
+                </p>
                 <ul class="fact-chips">
                     {#if listing.bedrooms != null}<li>
                             {listing.bedrooms === 0 ? "Studio" : `${listing.bedrooms} bed`}
                         </li>{/if}
                     {#if listing.bathrooms}<li>{listing.bathrooms} bath</li>{/if}
-                    {#if listing.size_sqft}<li>{listing.size_sqft.toLocaleString("en-GB")} sq ft</li>{/if}
+                    {#if listing.size_sqft && listing.size_sqft >= 100}<li>
+                            {listing.size_sqft.toLocaleString("en-GB")} sq ft
+                        </li>{/if}
                     {#if listing.furnishing}<li>{listing.furnishing}</li>{/if}
                     {#if listing.available}<li>Available {listing.available}</li>{/if}
                 </ul>
@@ -211,7 +227,7 @@
             </header>
 
             <section>
-                <h3>{appraisal.headline}</h3>
+                <p class="headline">{appraisal.headline}</p>
                 {#if appraisal.caveats.length}
                     <ul class="caveats small">
                         {#each appraisal.caveats as caveat}<li>{caveat}</li>{/each}
@@ -230,7 +246,7 @@
                                 <span class="mark" aria-label={judgement.outcome}>{ICON[judgement.outcome]}</span>
                                 <div>
                                     <strong>{judgement.label}</strong>
-                                    <p class="small muted">{judgement.reason}</p>
+                                    {#if !same(judgement.reason, judgement.label)}<p>{judgement.reason}</p>{/if}
                                     {#if judgement.evidence && judgement.photo}
                                         {@const shot = photos.find((photo) => photo.number === judgement.photo)}
                                         <button class="evidence-photo" onclick={() => showEvidence(judgement)}>
@@ -248,9 +264,9 @@
             </section>
 
             {#if appraisal.risks.length}
-                <section>
+                <section class="risks">
                     <h3>Worth checking</h3>
-                    <ul class="small">
+                    <ul>
                         {#each appraisal.risks as risk}<li>{risk}</li>{/each}
                     </ul>
                 </section>
@@ -259,9 +275,9 @@
             <section>
                 <h3>Description</h3>
                 <p class="description">{listing.description || "No description."}</p>
-                {#if listing.features.length}
-                    <ul class="small">
-                        {#each listing.features as feature}<li>{feature}</li>{/each}
+                {#if features.length}
+                    <ul class="feature-list">
+                        {#each features as feature}<li>{feature}</li>{/each}
                     </ul>
                 {/if}
             </section>
@@ -269,7 +285,7 @@
             {#if detail.price_history.length > 1}
                 <section>
                     <h3>Price history</h3>
-                    <ul class="small">
+                    <ul class="price-history">
                         {#each detail.price_history as entry}
                             <li>{new Date(entry.seen_at).toLocaleDateString("en-GB")}: {money(entry.rent)}</li>
                         {/each}

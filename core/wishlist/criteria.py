@@ -18,7 +18,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from core.market.listing import Listing, Place
+from core.market.listing import MIN_SQFT, Listing, Place
 from core.places.geo import Point, Zones
 from core.places.travel import Travel, Trip
 from core.wishlist.wishlist import Destination, Wish, Wishlist, Zone
@@ -381,7 +381,7 @@ class Roomy(Criterion):
 
     def judge(self, known: dict) -> Judgement | None:
         listing: Listing = known["listing"]
-        if listing.size_sqft is None:
+        if not listing.size_sqft or listing.size_sqft < MIN_SQFT:  # older listings may still hold a placeholder
             if "details" not in known:
                 return None
             return self.verdict("unknown", 50, "Size not stated", confidence=0)

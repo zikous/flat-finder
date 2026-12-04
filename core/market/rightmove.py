@@ -10,7 +10,7 @@ import json
 import re
 from collections.abc import AsyncIterator
 
-from core.market.listing import Listing, Photo, Place
+from core.market.listing import MIN_SQFT, Listing, Photo, Place
 from core.market.portal import (
     PAGES_PER_AREA,
     Page,
@@ -109,7 +109,8 @@ class Rightmove(Portal):
         plans = [Photo(url=plan["url"], kind="floorplan") for plan in data.get("floorplans") or [] if plan.get("url")]
         listing.photos = (photos + plans) or listing.photos
         sqft = next((size for size in data.get("sizings") or [] if size.get("unit") == "sqft"), None)
-        listing.size_sqft = int(sqft["maximumSize"]) if sqft else listing.size_sqft
+        if sqft and int(sqft["maximumSize"]) >= MIN_SQFT:  # agents sometimes type 1 for "unknown"
+            listing.size_sqft = int(sqft["maximumSize"])
         furnish = (lettings.get("furnishType") or "").lower()
         listing.furnishing = furnishing_in(furnish) or listing.furnishing
         available = lettings.get("letAvailableDate") or ""

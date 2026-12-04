@@ -27,6 +27,9 @@ class Place(BaseModel):
     district: str | None = None  # local authority, e.g. "Hackney" or "Manchester"
 
 
+MIN_SQFT = 100  # anything smaller is a placeholder, not a real floor area
+
+
 class Listing(BaseModel):
     portal: str
     source_id: str
