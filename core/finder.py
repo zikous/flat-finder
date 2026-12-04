@@ -7,15 +7,18 @@ from pathlib import Path
 from core.appraisal.appraisals import Appraisals, Sort
 from core.appraisal.reading import Reader
 from core.appraisal.verdict import Appraisal
-from core.countries import Country, countries, selected_country
 from core.hunting.hunt import Hunter, card
 from core.hunting.jobs import Job, Jobs
 from core.hunting.watch import Alerts, Watcher
 from core.market.gallery import Gallery
 from core.market.listing import Listing, Listings
-from core.places.travel import circle
+from core.market.onthemarket import OnTheMarket
+from core.market.rightmove import Rightmove
+from core.market.spareroom import SpareRoom
+from core.places.geo import Geo
+from core.places.travel import Travel, circle
 from core.wishlist.interview import Interview, apply_answer, describe_changes, keep_known_places, open_questions
-from core.wishlist.search import Incompatible, NotFound, Search, Searches
+from core.wishlist.search import NotFound, Search, Searches
 from core.wishlist.wishlist import Wishlist
 from infra.assistant import Assistant
 from infra.db import Database
@@ -25,22 +28,21 @@ from infra.limits import Limits
 
 
 class Finder:
-    def __init__(self, data: Path, country: Country | None = None):
-        """`data` is the folder for the database, cached pages and prepared photos; `country` is where the homes are."""
-        self.country = country or selected_country()
+    def __init__(self, data: Path):
+        """`data` is the folder for the database, cached pages and prepared photos."""
         self.db = Database(data / "finder.db")
         self.events = EventBus()
         self.limits = Limits()
         self.http = SmartClient(data / "http-cache", self.limits)
-        self.geo = self.country.geo(self.http, self.db)
-        self.travel = self.country.travel(self.http)
+        self.geo = Geo(self.http, self.db)
+        self.travel = Travel(self.http)
         self.assistant = Assistant(self.db, self.limits, self.events)
         self.gallery = Gallery(self.http, data / "photos")
         self.listings = Listings(self.db)
         self.searches = Searches(self.db)
         self.appraisals = Appraisals(self.db)
-        self.interview = Interview(self.assistant, self.country)
-        self.portals = self.country.portals(self.http)
+        self.interview = Interview(self.assistant)
+        self.portals = [Rightmove(self.http), OnTheMarket(self.http), SpareRoom(self.http)]
         self.hunter = Hunter(
             self.db,
             self.events,
@@ -82,7 +84,7 @@ class Finder:
 
     def create_search(self, name: str = "New search") -> dict:
         """Start an empty search. Fill it with read_brief or edit_wishlist."""
-        return self._overview(self.searches.create(name, country=self.country.code), {})
+        return self._overview(self.searches.create(name), {})
 
     def rename_search(self, search_id: int, name: str) -> dict:
         search = self.searches.get(search_id)
@@ -105,41 +107,17 @@ class Finder:
             # What is still missing, worked out fresh: the form marks these fields.
             "questions": [q.model_dump() for q in open_questions(search.draft, search.questions)],
             "ready": search.ready,
-            "compatible": search.country == self.country.code,
-            "country_name": self._country_name(search.country),
             "counts": self.appraisals.counts(search.id),
             "watch": self.watcher.get(search.id),
             "unseen_alerts": unseen.get(search.id, 0),
             "hunt": latest.model_dump() if latest else None,
         }
 
-    def _country_name(self, code: str) -> str:
-        known = countries().get(code)
-        return known.name if known else code.upper()
-
-    def _usable(self, search: Search) -> Search:
-        """Searches made for another country can be looked at and deleted, but not changed or hunted with."""
-        if search.country != self.country.code:
-            raise Incompatible(
-                f"“{search.name}” was made for {self._country_name(search.country)}, "
-                f"but this setup searches {self.country.name}."
-            )
-        return search
-
-    def country_info(self) -> dict:
-        """The country this setup searches in, and the other countries the app knows about."""
-        return {
-            "active": self.country.info(self.portals),
-            "countries": [
-                {"code": c.code, "name": c.name, "active": c.code == self.country.code} for c in countries().values()
-            ],
-        }
-
     # --- describing what the renter wants ------------------------------------------------------------------------
 
     async def read_brief(self, search_id: int, brief: str) -> dict:
         """Read the renter's own words into a wishlist, with every open question at once."""
-        search = self._usable(self.searches.get(search_id))
+        search = self.searches.get(search_id)
         before = search.draft
         reading = await self.interview.read(brief)
         search.brief, search.summary = brief, reading.summary
@@ -153,7 +131,7 @@ class Finder:
     async def answer_questions(self, search_id: int, answers: dict[str, str], note: str = "") -> dict:
         """Apply answers to open questions (by field). Answers that are not a plain value, and `note`, go to the
         assistant as a follow-up."""
-        search = self._usable(self.searches.get(search_id))
+        search = self.searches.get(search_id)
         before = search.draft.model_copy(deep=True)
         draft = search.draft.model_copy(deep=True)
         leftovers = []
@@ -173,7 +151,7 @@ class Finder:
 
     async def edit_wishlist(self, search_id: int, wishlist: Wishlist) -> dict:
         """Replace the wishlist with the renter's own edits (from the form or the map)."""
-        search = self._usable(self.searches.get(search_id))
+        search = self.searches.get(search_id)
         search.draft = await self._placed(wishlist.tidy())
         search.questions = open_questions(search.draft, [q for q in search.questions if not q.blocking])
         if search.name == "New search" and (search.draft.destinations or search.draft.zones):
@@ -207,9 +185,10 @@ class Finder:
                 zone.point = zone.point or (found.point if found else None)
         return wishlist
 
-    def _name_for(self, wishlist: Wishlist) -> str:
+    @staticmethod
+    def _name_for(wishlist: Wishlist) -> str:
         place = wishlist.destinations[0].label if wishlist.destinations else wishlist.zones[0].label
-        budget = f" · up to {self.country.money(wishlist.budget.max)}" if wishlist.budget.max else ""
+        budget = f" · up to £{wishlist.budget.max:,}" if wishlist.budget.max else ""
         return f"{place}{budget}"
 
     async def find_area(self, query: str) -> dict:
@@ -229,7 +208,7 @@ class Finder:
 
     def start_hunt(self, search_id: int) -> dict:
         """Search the portals and appraise what they offer. Returns the job; follow it with wait_for_job."""
-        search = self._usable(self.searches.get(search_id))
+        search = self.searches.get(search_id)
         if not search.ready:
             raise ValueError("Answer the open questions first: this search can't be hunted yet")
         return self.jobs.enqueue("hunt", {"search_id": search_id}, dedupe_key=f"hunt:{search_id}").model_dump()
@@ -247,13 +226,12 @@ class Finder:
 
     def check_now(self, search_id: int, key: str) -> dict:
         """Fully check one listing (its page, travel times and the assistant's reading), whatever its rank."""
-        self._usable(self.searches.get(search_id))
         return self.jobs.enqueue(
             "check_listing", {"search_id": search_id, "key": key}, dedupe_key=f"check:{search_id}:{key}"
         ).model_dump()
 
     async def _run_hunt(self, job: Job, report) -> dict:
-        search = self._usable(self.searches.get(job.payload["search_id"]))
+        search = self.searches.get(job.payload["search_id"])
         outcome = await self.hunter.hunt(search, report)
         return outcome.model_dump()
 

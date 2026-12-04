@@ -189,7 +189,7 @@ class Learner:
 
 
 class PositionBatcher:
-    """Places listings in batches: requests arriving within 150 ms share one bulk lookup."""
+    """Places listings in batches: requests arriving within 150 ms share one postcodes.io bulk call."""
 
     def __init__(self, geo: Geo):
         self.geo = geo
@@ -218,12 +218,16 @@ class PositionBatcher:
     async def _resolve(self, batch: list[tuple[Listing, asyncio.Future]]) -> None:
         points: list[Point] = [listing.place.point for listing, _ in batch]
         try:
-            nearest = await self.geo.addresses(points)
+            nearest = await self.geo.nearest_postcodes(points)
         except Exception:
             nearest = [None] * len(batch)
         for (listing, future), info in zip(batch, nearest):
             place = listing.place.model_copy()
             if info:
-                place.postcode, place.outcode, place.district = info.postcode, info.outcode, info.district
+                place.postcode, place.outcode, place.district = (
+                    info["postcode"],
+                    info["outcode"],
+                    info.get("admin_district"),
+                )
             if not future.done():
                 future.set_result(place)

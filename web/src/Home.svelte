@@ -1,6 +1,6 @@
 <script lang="ts">
     import { onMount } from "svelte";
-    import { api, ApiError, country, errorMessage, type Search } from "./api";
+    import { api, errorMessage, type Search } from "./api";
     import { on } from "./live";
     import { reading, readBrief } from "./reading.svelte";
 
@@ -9,10 +9,6 @@
     let searches = $state<Search[] | null>(null);
     let prompt = $state("");
     let sending = $state(false);
-    // Searches made for another country can't be used with this setup: they are kept apart, and can only be deleted.
-    let usable = $derived(searches?.filter((search) => search.compatible) ?? []);
-    let others = $derived(searches?.filter((search) => !search.compatible) ?? []);
-    const listFormat = (items: string[]) => new Intl.ListFormat(country.locale, { type: "conjunction" }).format(items);
 
     async function load() {
         try {
@@ -35,14 +31,7 @@
         sending = true;
         try {
             const created = await api.createSearch();
-            readBrief(created.id, request, async (error) => {
-                toast(errorMessage(error), "bad");
-                // A request for somewhere we don't search leaves nothing to show: drop the empty search.
-                if (error instanceof ApiError && error.status === 422) {
-                    await api.deleteSearch(created.id).catch(() => {});
-                    if (location.hash === `#/search/${created.id}`) location.hash = "#/";
-                }
-            });
+            readBrief(created.id, request, (error) => toast(errorMessage(error), "bad"));
             location.hash = `#/search/${created.id}`;
         } catch (error) {
             toast(errorMessage(error), "bad");
@@ -74,7 +63,7 @@
             return search.ready ? { text: "Ready to search", tone: "good" } : { text: "Needs details", tone: "todo" };
         if (job.status === "failed") return { text: "Last search failed", tone: "todo" };
         const when = job.finished_at
-            ? new Date(job.finished_at).toLocaleDateString(country.locale, { day: "numeric", month: "short" })
+            ? new Date(job.finished_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })
             : "";
         return { text: `Searched ${when}`, tone: "" };
     }
@@ -82,12 +71,11 @@
 
 <div class="home">
     <section class="hero">
-        <span class="eyebrow">Homes to rent in {country.name}</span>
+        <span class="eyebrow">Homes to rent across the UK</span>
         <h1>Find your next rental</h1>
         <p class="lead">
-            Describe the place you want to rent in your own words. We search {listFormat(
-                country.portals.map((portal) => portal.label),
-            )} and check every home for you.
+            Describe the place you want to rent in your own words. We search Rightmove, OnTheMarket and SpareRoom and
+            check every home for you.
         </p>
         <form
             class="composer"
@@ -99,7 +87,7 @@
             <textarea
                 rows="3"
                 bind:value={prompt}
-                placeholder={country.example_brief}
+                placeholder="Up to £2,000 a month, 1 bedroom, under 30 minutes by public transport to King's Cross, with a balcony"
                 aria-label="Describe the home you want"
                 onkeydown={(event) => {
                     if (event.key === "Enter" && !event.shiftKey) {
@@ -123,67 +111,43 @@
             {#each [1, 2] as _}<div class="skeleton-card"></div>{/each}
         </div>
     {:else if searches.length}
-        {#if usable.length}
-            <section class="saved">
-                <h2>Your searches</h2>
-                <ul class="search-grid">
-                    {#each usable as search (search.id)}
-                        {@render card(search)}
-                    {/each}
-                </ul>
-            </section>
-        {/if}
-        {#if others.length}
-            <section class="saved other-countries">
-                <h2>Made for other countries</h2>
-                <p class="small muted">These can't be used here, because this setup searches {country.name}.</p>
-                <ul class="search-grid">
-                    {#each others as search (search.id)}
-                        {@render card(search)}
-                    {/each}
-                </ul>
-            </section>
-        {/if}
+        <section class="saved">
+            <h2>Your searches</h2>
+            <ul class="search-grid">
+                {#each searches as search (search.id)}
+                    {@const state = status(search)}
+                    <li class="search-card">
+                        <a class="card-link" href={`#/search/${search.id}`}>
+                            <span class="search-name">{search.name}</span>
+                        </a>
+                        <button
+                            class="icon-btn danger card-delete"
+                            aria-label={`Delete ${search.name}`}
+                            title="Delete"
+                            onclick={() => remove(search)}
+                        >
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+                            </svg>
+                        </button>
+                        <p class="summary small muted">{reading[search.id] ?? (search.summary || "No details yet")}</p>
+                        <div class="card-foot">
+                            <span class="status {state.tone}">
+                                {#if state.tone === "live"}<span class="spinner small"></span>{:else}<span class="dot"
+                                    ></span>{/if}
+                                {state.text}
+                            </span>
+                            <span class="counts small">
+                                <span class="count match num" title="matches">{search.counts.match} matches</span>
+                                <span class="count maybe num" title="maybe">{search.counts.maybe} maybe</span>
+                                <span class="count reject num" title="refused">{search.counts.reject} refused</span>
+                                {#if search.unseen_alerts}<span class="tag new">{search.unseen_alerts} new</span>{/if}
+                                {#if search.watch}<span class="tag">Watching</span>{/if}
+                            </span>
+                        </div>
+                    </li>
+                {/each}
+            </ul>
+        </section>
     {/if}
 </div>
-
-{#snippet card(search: Search)}
-    {@const state = status(search)}
-    <li class="search-card" class:other={!search.compatible}>
-        {#if search.compatible}
-            <a class="card-link" href={`#/search/${search.id}`}>
-                <span class="search-name">{search.name}</span>
-            </a>
-        {:else}
-            <span class="card-link"><span class="search-name">{search.name}</span></span>
-        {/if}
-        <button
-            class="icon-btn danger card-delete"
-            aria-label={`Delete ${search.name}`}
-            title="Delete"
-            onclick={() => remove(search)}
-        >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
-            </svg>
-        </button>
-        <p class="summary small muted">{reading[search.id] ?? (search.summary || "No details yet")}</p>
-        <div class="card-foot">
-            <span class="status {state.tone}">
-                {#if state.tone === "live"}<span class="spinner small"></span>{:else}<span class="dot"></span>{/if}
-                {state.text}
-            </span>
-            {#if !search.compatible}
-                <span class="tag">{search.country_name}</span>
-            {:else}
-                <span class="counts small">
-                    <span class="count match num" title="matches">{search.counts.match} matches</span>
-                    <span class="count maybe num" title="maybe">{search.counts.maybe} maybe</span>
-                    <span class="count reject num" title="refused">{search.counts.reject} refused</span>
-                    {#if search.unseen_alerts}<span class="tag new">{search.unseen_alerts} new</span>{/if}
-                    {#if search.watch}<span class="tag">Watching</span>{/if}
-                </span>
-            {/if}
-        </div>
-    </li>
-{/snippet}

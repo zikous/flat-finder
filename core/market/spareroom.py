@@ -38,11 +38,11 @@ class SpareRoom(Portal):
     def supports(self, filters: ScanFilters) -> bool:
         return filters.rooms
 
-    async def scan(self, filters: ScanFilters, area: str) -> AsyncIterator[Page]:
+    async def scan(self, filters: ScanFilters, outcode: str) -> AsyncIterator[Page]:
         offset = 0
         seen: set[str] = set()
         for _ in range(PAGES_PER_AREA):
-            url = f"{BASE}/flatshare/{area.lower()}" + (f"?offset={offset}" if offset else "")
+            url = f"{BASE}/flatshare/{outcode.lower()}" + (f"?offset={offset}" if offset else "")
             text = await self.page(url)
             cards = BeautifulSoup(text, "html.parser").select("li.listing-result")
             if not cards and CAPTCHA in text:

@@ -4,7 +4,7 @@
     import { fly } from "svelte/transition";
     import { prefersReducedMotion } from "svelte/motion";
     import { onMount } from "svelte";
-    import { api, country, errorMessage, money, VERDICTS, type Judgement, type ListingDetail } from "./api";
+    import { api, errorMessage, money, VERDICTS, type Judgement, type ListingDetail } from "./api";
     import ListingActions from "./ListingActions.svelte";
     import { on } from "./live";
 
@@ -85,7 +85,7 @@
         ...new Set((detail?.listing.features ?? []).map((f) => decode(f).trim()).filter(Boolean)),
     ]);
     const availableOn = (when: string) =>
-        when === "now" ? "now" : new Date(when).toLocaleDateString(country.locale, { day: "numeric", month: "short" });
+        when === "now" ? "now" : new Date(when).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
     const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
     function scrollToPhoto(position: number) {
@@ -197,7 +197,7 @@
                         </li>{/if}
                     {#if listing.bathrooms}<li>{listing.bathrooms} bath</li>{/if}
                     {#if listing.size_sqft && listing.size_sqft >= 100}<li>
-                            {listing.size_sqft.toLocaleString(country.locale)} sq ft
+                            {listing.size_sqft.toLocaleString("en-GB")} sq ft
                         </li>{/if}
                     {#if listing.furnishing}<li>{listing.furnishing}</li>{/if}
                     {#if listing.available}<li>Available {availableOn(listing.available)}</li>{/if}
@@ -274,7 +274,7 @@
                     <h3>Price history</h3>
                     <ul class="price-history">
                         {#each detail.price_history as entry}
-                            <li>{new Date(entry.seen_at).toLocaleDateString(country.locale)}: {money(entry.rent)}</li>
+                            <li>{new Date(entry.seen_at).toLocaleDateString("en-GB")}: {money(entry.rent)}</li>
                         {/each}
                     </ul>
                 </section>

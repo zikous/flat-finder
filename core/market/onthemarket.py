@@ -36,10 +36,10 @@ class OnTheMarket(Portal):
     name = "onthemarket"
     label = "OnTheMarket"
 
-    async def scan(self, filters: ScanFilters, area: str) -> AsyncIterator[Page]:
+    async def scan(self, filters: ScanFilters, outcode: str) -> AsyncIterator[Page]:
         # Only `page` is passed: price and size filters are applied by us after reading the results.
         for number in range(1, PAGES_PER_AREA + 1):
-            url = f"{BASE}/to-rent/property/{area.lower()}/" + (f"?page={number}" if number > 1 else "")
+            url = f"{BASE}/to-rent/property/{outcode.lower()}/" + (f"?page={number}" if number > 1 else "")
             results = redux_state(await self.page(url))["results"]
             found = [listing for raw in results.get("list", []) if (listing := self._parse(raw))]
             last = not found or not results.get("paginationControls", {}).get("next")

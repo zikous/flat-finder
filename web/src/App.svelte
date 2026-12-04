@@ -1,6 +1,6 @@
 <script lang="ts">
     import { onMount } from "svelte";
-    import { api, loadCountry, type Alert, type Job } from "./api";
+    import { api, type Alert, type Job } from "./api";
     import { on } from "./live";
     import AlertsBell from "./AlertsBell.svelte";
     import AssistantPicker from "./AssistantPicker.svelte";
@@ -14,7 +14,6 @@
     let toasts = $state<Toast[]>([]);
     let unseen = $state(0);
     let nextToast = 1;
-    let ready = $state(false); // the country is known: amounts, dates and portals are written its way
 
     function parse(hash: string): Route {
         const match = hash.match(/^#\/search\/(\d+)\/?/);
@@ -37,7 +36,6 @@
     });
 
     onMount(() => {
-        loadCountry().then(() => (ready = true));
         const onHash = () => (route = parse(location.hash));
         window.addEventListener("hashchange", onHash);
         countUnseen();
@@ -77,9 +75,7 @@
 </header>
 
 <main>
-    {#if !ready}
-        <!-- a moment: the country's settings are on their way -->
-    {:else if route.page === "search"}
+    {#if route.page === "search"}
         {#key route.id}
             <SearchPage id={route.id} {toast} />
         {/key}

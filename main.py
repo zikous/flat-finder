@@ -12,9 +12,8 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from api.routes import agent_tools, router
-from core.countries import OutsideCountry
 from core.finder import Finder
-from core.wishlist.search import Incompatible, NotFound
+from core.wishlist.search import NotFound
 from infra.assistant import AssistantUnavailable
 
 HOST = os.environ.get("FLAT_FINDER_HOST", "127.0.0.1")
@@ -74,16 +73,6 @@ async def only_this_computer(request: Request, call_next):
 @app.exception_handler(NotFound)
 async def not_found(_, error: NotFound):
     return JSONResponse({"detail": str(error)}, status_code=404)
-
-
-@app.exception_handler(Incompatible)
-async def incompatible(_, error: Incompatible):
-    return JSONResponse({"detail": str(error)}, status_code=409)
-
-
-@app.exception_handler(OutsideCountry)
-async def outside_country(_, error: OutsideCountry):
-    return JSONResponse({"detail": str(error)}, status_code=422)
 
 
 @app.exception_handler(ValueError)

@@ -1,7 +1,7 @@
 <script lang="ts">
     // The search's actions, in the same place on both screens: find homes (or stop), the hunt's details, watching.
     import { Popover } from "bits-ui";
-    import { api, country, errorMessage, FACTS, STAGES, type Job, type Search, type Watch } from "./api";
+    import { api, errorMessage, FACTS, STAGES, type Job, type Search, type Watch } from "./api";
 
     let {
         search,
@@ -81,7 +81,7 @@
     }
 
     const when = (iso: string | null) =>
-        iso ? new Date(iso).toLocaleString(country.locale, { dateStyle: "medium", timeStyle: "short" }) : "";
+        iso ? new Date(iso).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : "";
 </script>
 
 <div class="hunt-bar">

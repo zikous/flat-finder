@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { portalLabel } from "./api";
+    import { PORTALS } from "./api";
 
     let {
         saved,
@@ -26,7 +26,7 @@
         Hide
     </button>
     <a class="btn quiet portal-action" href={url} target="_blank" rel="noopener noreferrer">
-        {portalLabel(portal)}
+        {PORTALS[portal] ?? portal}
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6L10 14m0-9H5v14h14v-5" /></svg>
     </a>
 </div>

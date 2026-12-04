@@ -1,6 +1,6 @@
 <script lang="ts">
     import { Popover } from "bits-ui";
-    import { api, country, type Alert } from "./api";
+    import { api, type Alert } from "./api";
 
     let { unseen = $bindable(0) }: { unseen?: number } = $props();
     let alerts = $state<Alert[]>([]);
@@ -14,8 +14,7 @@
         }
     }
 
-    const when = (iso: string) =>
-        new Date(iso).toLocaleString(country.locale, { dateStyle: "short", timeStyle: "short" });
+    const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" });
 </script>
 
 <Popover.Root onOpenChange={opened}>

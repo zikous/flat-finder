@@ -1,6 +1,5 @@
 <script lang="ts">
     // The rest of the search, beside the map: budget, the home itself, and what would make it right or wrong.
-    import { country } from "./api";
     import { newId, type Draft } from "./draft.svelte";
 
     let { draft }: { draft: Draft } = $props();
@@ -52,7 +51,7 @@
             <label class="field">
                 <span>Up to</span>
                 <span class="affix">
-                    <span>{country.symbol}</span>
+                    <span>£</span>
                     <input
                         type="number"
                         min="0"
@@ -69,7 +68,7 @@
             <label class="field">
                 <span>From</span>
                 <span class="affix">
-                    <span>{country.symbol}</span>
+                    <span>£</span>
                     <input
                         type="number"
                         min="0"

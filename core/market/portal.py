@@ -1,7 +1,6 @@
 """What every property portal has in common, and the helpers their parsers share.
 
-A portal is searched one area at a time (what the country's `Geo.search_areas_*` returns: in the UK a postcode
-district such as "SW9" or "M20"), page by page, so a hunt
+A portal is searched one postcode district (outcode, e.g. "SW9" or "M20") at a time, page by page, so a hunt
 can start judging the first page while the next ones load. `open` reads a listing's own page for the full
 description, every photo in full size, the floorplan and the size.
 """
@@ -52,8 +51,8 @@ class Portal:
     def supports(self, filters: ScanFilters) -> bool:
         return filters.homes
 
-    def scan(self, filters: ScanFilters, area: str) -> AsyncIterator[Page]:
-        """Each page of results for one search area (an async generator in every portal)."""
+    def scan(self, filters: ScanFilters, outcode: str) -> AsyncIterator[Page]:
+        """Each page of results for one postcode district (an async generator in every portal)."""
         raise NotImplementedError
 
     async def open(self, listing: Listing) -> Listing:

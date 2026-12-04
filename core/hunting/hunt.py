@@ -29,7 +29,7 @@ from infra.db import Database, now
 from infra.events import EventBus
 from infra.http import Blocked, Broken, Gone
 
-MAX_AREAS = int(os.environ.get("FLAT_FINDER_MAX_AREAS", "10"))  # areas scanned per hunt
+MAX_AREAS = int(os.environ.get("FLAT_FINDER_MAX_AREAS", "10"))  # postcode districts scanned per hunt
 MIN_PRICE_DROP = 25
 
 
@@ -72,18 +72,18 @@ class Hunter:
         self.reader = reader
 
     async def areas(self, wishlist: Wishlist) -> list[str]:
-        """The areas to scan (postcode districts in the UK), closest to what matters first, interleaved by place."""
+        """Postcode districts to scan, closest to what matters first, interleaved between destinations."""
         groups: list[list[str]] = []
         included = [z for z in wishlist.zones if z.geometry and not z.avoid]
         if included:
-            groups = [await self.geo.search_areas_in(zone.geometry) for zone in included]
+            groups = [await self.geo.outcodes_in(zone.geometry) for zone in included]
         else:
             for destination in wishlist.destinations:
                 if destination.reach:  # the real area reachable in time
-                    groups.append(await self.geo.search_areas_in(destination.reach))
+                    groups.append(await self.geo.outcodes_in(destination.reach))
                 elif destination.point:
                     radius = reach_km(destination) if (destination.max_km or destination.max_minutes) else 3
-                    groups.append(await self.geo.search_areas_near(destination.point, radius))
+                    groups.append(await self.geo.outcodes_near(destination.point, radius))
         ordered: list[str] = []
         for rank in range(max((len(g) for g in groups), default=0)):
             for group in groups:

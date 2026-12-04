@@ -18,7 +18,6 @@ class Search(BaseModel):
     wishlist: Wishlist | None = None  # the last version that could be hunted with
     questions: list[Question] = []
     summary: str = ""
-    country: str = "gb"  # the country it was made for (see core/countries)
     threshold: int = 70
     version: int = 0
     created_at: str = ""
@@ -31,10 +30,6 @@ class Search(BaseModel):
 
 class NotFound(Exception):
     pass
-
-
-class Incompatible(Exception):
-    """The search was made for another country than the one this setup works in."""
 
 
 class Searches:
@@ -50,7 +45,6 @@ class Searches:
             wishlist=Wishlist.model_validate_json(row["wishlist"]) if row["wishlist"] else None,
             questions=[Question.model_validate(q) for q in json.loads(row["questions"])],
             summary=row["summary"],
-            country=row["country"],
             threshold=row["threshold"],
             version=row["version"],
             created_at=row["created_at"],
@@ -66,11 +60,11 @@ class Searches:
     def all(self) -> list[Search]:
         return [self._from_row(row) for row in self.db.all("SELECT * FROM searches ORDER BY updated_at DESC")]
 
-    def create(self, name: str, brief: str = "", country: str = "gb") -> Search:
+    def create(self, name: str, brief: str = "") -> Search:
         t = now()
         cursor = self.db.execute(
-            "INSERT INTO searches(name, brief, draft, country, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?)",
-            (name, brief, Wishlist().model_dump_json(), country, t, t),
+            "INSERT INTO searches(name, brief, draft, created_at, updated_at) VALUES(?, ?, ?, ?, ?)",
+            (name, brief, Wishlist().model_dump_json(), t, t),
         )
         self.db.commit()
         return self.get(cursor.lastrowid)
