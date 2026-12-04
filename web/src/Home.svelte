@@ -1,6 +1,7 @@
 <script lang="ts">
     import { onMount } from "svelte";
     import { api, ApiError, country, errorMessage, type Search } from "./api";
+    import { availableCountries, selectCountry } from "./country.svelte";
     import { on } from "./live";
     import { reading, readBrief } from "./reading.svelte";
 
@@ -9,7 +10,7 @@
     let searches = $state<Search[] | null>(null);
     let prompt = $state("");
     let sending = $state(false);
-    // Searches made for another country can't be used with this setup: they are kept apart, and can only be deleted.
+    // Keep archived searches visible when their country provider is unavailable.
     let usable = $derived(searches?.filter((search) => search.compatible) ?? []);
     let others = $derived(searches?.filter((search) => !search.compatible) ?? []);
     const listFormat = (items: string[]) => new Intl.ListFormat(country.locale, { type: "conjunction" }).format(items);
@@ -82,7 +83,14 @@
 
 <div class="home">
     <section class="hero">
-        <span class="eyebrow">Homes to rent in {country.name}</span>
+        <label>
+            Search country
+            <select value={country.code} disabled={sending} onchange={(e) => selectCountry(e.currentTarget.value)}>
+                {#each availableCountries as option (option.code)}
+                    <option value={option.code}>{option.name}</option>
+                {/each}
+            </select>
+        </label>
         <h1>Find your next rental</h1>
         <p class="lead">
             Describe the place you want to rent in your own words. We search {listFormat(
@@ -136,8 +144,8 @@
         {/if}
         {#if others.length}
             <section class="saved other-countries">
-                <h2>Made for other countries</h2>
-                <p class="small muted">These can't be used here, because this setup searches {country.name}.</p>
+                <h2>Unavailable countries</h2>
+                <p class="small muted">The provider for these saved searches is unavailable.</p>
                 <ul class="search-grid">
                     {#each others as search (search.id)}
                         {@render card(search)}
@@ -174,9 +182,8 @@
                 {#if state.tone === "live"}<span class="spinner small"></span>{:else}<span class="dot"></span>{/if}
                 {state.text}
             </span>
-            {#if !search.compatible}
-                <span class="tag">{search.country_name}</span>
-            {:else}
+            <span class="tag">{search.country_name}</span>
+            {#if search.compatible}
                 <span class="counts small">
                     <span class="count match num" title="matches">{search.counts.match} matches</span>
                     <span class="count maybe num" title="maybe">{search.counts.maybe} maybe</span>

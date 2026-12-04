@@ -2,6 +2,7 @@
     // A search: one map, always in the same place, and a panel beside it that shows either the criteria or the
     // homes found. Only the panel changes between the two, so nothing on the page jumps around.
     import { onMount, tick } from "svelte";
+    import { selectCountry } from "./country.svelte";
     import { fly } from "svelte/transition";
     import { api, ApiError, errorMessage, type Card, type Job, type Search, type Verdict } from "./api";
     import CriteriaPanel from "./CriteriaPanel.svelte";
@@ -32,14 +33,18 @@
     let running = $derived(job?.status === "running" || job?.status === "queued");
     let request = $derived(reading[id]); // the home page's request, while the assistant reads it
 
+    let disposed = false;
+
     async function loadSearch(fresh = false) {
         try {
             const next = await api.search(id);
+            if (disposed) return;
             if (!next.compatible) {
                 toast(`“${next.name}” was made for ${next.country_name}, so it can't be opened here.`, "bad");
                 location.hash = "#/";
                 return;
             }
+            selectCountry(next.country);
             if (!search || next.updated_at !== search.updated_at) search = next;
             job = next.hunt;
             if (!draft || fresh) {
@@ -52,6 +57,7 @@
                 mode = job ? "homes" : "criteria";
             }
         } catch (error) {
+            if (disposed) return;
             // A search that was just dropped (a request for another country) goes quietly back home.
             if (!(error instanceof ApiError && error.status === 404)) toast(errorMessage(error), "bad");
             location.hash = "#/";
@@ -112,6 +118,7 @@
             on("hunt.listing", (event) => event.search_id === id && soon()),
         ];
         return () => {
+            disposed = true;
             clearTimeout(refresh);
             stops.forEach((stop) => stop());
         };
@@ -258,22 +265,24 @@
 
     <div class="workspace">
         <section class="map-panel" aria-label="Map">
-            <MapView
-                homes={mode === "homes" ? cards : []}
-                destinations={draft?.wishlist.destinations ?? []}
-                zones={draft?.wishlist.zones ?? []}
-                {reach}
-                selected={open}
-                {drawing}
-                fitKey={`${mode}:${verdicts.join()}:${savedOnly}`}
-                onSelect={openListing}
-                onCancelDraw={() => (drawing = null)}
-                onDrawn={(geometry) => {
-                    const within = drawing?.within ?? null; // a part being cut out of a green area
-                    drawing = null;
-                    draft?.addDrawn(geometry, within);
-                }}
-            />
+            {#if search}
+                <MapView
+                    homes={mode === "homes" ? cards : []}
+                    destinations={draft?.wishlist.destinations ?? []}
+                    zones={draft?.wishlist.zones ?? []}
+                    {reach}
+                    selected={open}
+                    {drawing}
+                    fitKey={`${mode}:${verdicts.join()}:${savedOnly}`}
+                    onSelect={openListing}
+                    onCancelDraw={() => (drawing = null)}
+                    onDrawn={(geometry) => {
+                        const within = drawing?.within ?? null; // a part being cut out of a green area
+                        drawing = null;
+                        draft?.addDrawn(geometry, within);
+                    }}
+                />
+            {/if}
             {#if draft && mode === "criteria" && !request}
                 <WhereBar {draft} bind:drawing {toast} />
             {/if}

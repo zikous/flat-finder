@@ -12,9 +12,11 @@ from core.countries import countries
 from core.countries.us.dahlia import Dahlia, _open_rental
 from core.countries.us.geo import UsGeo, ZipIndex
 from core.finder import Finder
+from core.hunting.hunt import HuntOutcome
 from core.market.portal import ScanFilters
 from core.places.geo import Point
-from core.wishlist.search import Incompatible
+from core.wishlist.criteria import criteria_for
+from core.wishlist.wishlist import Wishlist
 from infra.http import Broken
 
 
@@ -70,26 +72,38 @@ class UnitedStatesTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(Broken):
             await anext(Dahlia(http).scan(ScanFilters(), "94110"))
 
-    async def test_foreign_jobs_and_watches_survive_country_switch(self):
+    async def test_two_countries_share_one_worker_and_restore_watches(self):
         with tempfile.TemporaryDirectory() as directory:
             data = Path(directory)
-            gb = Finder(data, countries()["gb"])
-            search = gb.searches.create("UK rental", country="gb")
-            queued = gb.jobs.enqueue("hunt", {"search_id": search.id})
-            gb.db.execute("INSERT INTO watches(search_id, interval_minutes) VALUES(?,60)", (search.id,))
-            gb.db.commit()
-            await gb.http.close()
-            await gb.db.close()
-            us = Finder(data, countries()["us"])
-            await us.start()
+            app = Finder(data)
+            ids = {}
+            for code in ("gb", "us"):
+                search = app.create_search(country=code)
+                ids[code] = search["id"]
+                app.db.execute(
+                    "INSERT INTO watches(search_id, interval_minutes, baseline_done) VALUES(?,60,1)", (search["id"],)
+                )
+                app.jobs.enqueue("hunt", {"search_id": search["id"]})
+            await app.http.close()
+            await app.db.close()
+            reopened = Finder(data)
+            for code, sid in ids.items():
+                reopened.hunters[code].hunt = AsyncMock(return_value=HuntOutcome(search_id=sid))
+            await reopened.start()
             try:
-                self.assertEqual(us.jobs._next_jobs(), [])
-                self.assertEqual(us.jobs.get(queued.id).status, "queued")
-                self.assertIsNone(us.watcher.get(search.id)["next_run"])
-                with self.assertRaises(Incompatible):
-                    us.watch(search.id)
+                for job in reopened.jobs.active():
+                    self.assertEqual((await reopened.jobs.wait(job.id, 3)).status, "done")
+                for code, sid in ids.items():
+                    self.assertEqual(reopened.hunters[code].hunt.await_args.args[0].id, sid)
+                    self.assertIsNotNone(reopened.watcher.get(sid)["next_run"])
+                    self.assertTrue(reopened.get_search(sid)["compatible"])
+                    wishlist = Wishlist.model_validate({"budget": {"max": 1500}})
+                    budget = next(c for c in criteria_for(wishlist, code) if c.id == "budget")
+                    self.assertIn(countries()[code].money(1500), budget.label)
+                with self.assertRaises(ValueError):
+                    reopened.create_search(country="unknown")
             finally:
-                await us.stop()
+                await reopened.stop()
 
     async def test_zip_lookup(self):
         data = io.BytesIO()

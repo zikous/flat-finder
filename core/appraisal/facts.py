@@ -76,6 +76,7 @@ class Learner:
         wishes: list[Wish],
         taste: list[str],
         budget: Budget,
+        country: str,
     ):
         self.db = db
         self.listings = listings
@@ -87,6 +88,7 @@ class Learner:
         self.wishes = wishes
         self.taste = taste
         self.budget = budget
+        self.country = country
         self.counts = {"placed": 0, "opened": 0, "trips": 0, "read": 0}
         self._positions = PositionBatcher(geo)
 
@@ -140,6 +142,7 @@ class Learner:
 
     async def _position(self, listing: Listing) -> Place:
         key = (listing.place.point.model_dump_json() if listing.place.point else listing.place.outcode) or ""
+        key = f"{self.country}:{key}"
         cached = self._recall(key, "position", POSITION_VERSION)
         if cached:
             return Place.model_validate(cached)

@@ -87,15 +87,14 @@ It also exposes an MCP server at `http://localhost:8765/mcp`, so Claude Code or 
 Python (FastAPI, SQLite) for the backend, Svelte for the web app. Jobs survive restarts, so a hunt that was
 running when you closed it picks up where it left off.
 
-Everything specific to one country sits behind a `Country` in `core/countries`, the same way Claude and Codex
-sit behind one assistant interface: the map data, the journey planner, the property portals, the currency and the
-wording the web app shows (the web app asks the server, so it has no country hard-coded). The UK is the default. The US has limited listing coverage, described below. To add a country, write a package next to `core/countries/uk`, add it to `countries()`, and start with
-`FLAT_FINDER_COUNTRY=<code>`. Each search remembers the country it was made for; searches made for another
-country than the one running are listed apart on the home page and can't be opened or hunted until you switch.
+Each saved search carries its country code. One server runs searches and watches across all registered
+countries. The home page lets you choose a country for each new search. The HTTP API and MCP accept
+a `country` field on search creation. Omitting it uses the UK for compatibility. Add a country by implementing
+the `Country` interface and registering its providers in `core/countries`.
 
 ## United States
 
-Run `FLAT_FINDER_COUNTRY=us uv run python main.py` and open http://localhost:8765.
+Run `uv run python main.py`, open http://localhost:8765 and choose the United States on the home page.
 Manual search works without an assistant login. Reading a natural-language brief or appraising photos uses
 the existing signed-in Claude or Codex integration.
 

@@ -3,12 +3,11 @@
 A `Country` bundles the services that are specific to one place: the map data (`Geo`), the journey planner
 (`Travel`) and the property portals. The rest of the app only knows these interfaces, the way it only knows
 `Tool` for Claude and Codex. To support another country, add a package here with its own `Country` subclass
-and list it in COUNTRIES; nothing else changes. Pick one with FLAT_FINDER_COUNTRY (default "gb").
+and register it in countries(). Each saved search selects its providers by country code.
 """
 
 from __future__ import annotations
 
-import os
 from abc import ABC, abstractmethod
 from functools import lru_cache
 
@@ -29,8 +28,9 @@ class Country(ABC):
     example_brief = ""  # shown as the example on the home page
 
     coverage = ""
-    map_center = (-1.9, 52.5)
-    map_zoom = 5.5
+    map_attributions: tuple[str, ...] = ()
+    map_center = (0, 0)
+    map_zoom = 2
 
     def money(self, amount: float) -> str:
         """An amount the way this country writes it. Override when the symbol goes after the number."""
@@ -45,6 +45,7 @@ class Country(ABC):
             "symbol": self.symbol,
             "coverage": self.coverage,
             "map_center": self.map_center,
+            "map_attributions": self.map_attributions,
             "map_zoom": self.map_zoom,
             "locale": self.locale,
             "place_hint": self.place_hint,
@@ -65,6 +66,7 @@ class Country(ABC):
         """The property portals that list homes to rent here."""
 
 
+@lru_cache
 def countries() -> dict[str, Country]:
     from core.countries.uk import UnitedKingdom  # imported late: each country imports from the core
     from core.countries.us import UnitedStates
@@ -78,13 +80,11 @@ class OutsideCountry(Exception):
 
 def outside_message(where: str, active: Country) -> str:
     supported = ", ".join(country.name for country in countries().values())
-    return f"Flat Finder can't search {where} yet: it searches {active.name}. Supported countries: {supported}."
+    return f"This search is for {active.name}. For {where}, choose a new search country. Supported: {supported}."
 
 
-@lru_cache
-def selected_country() -> Country:
-    code = os.environ.get("FLAT_FINDER_COUNTRY", "gb").lower()
-    available = countries()
-    if code not in available:
-        raise ValueError(f"Unknown country '{code}'. Available: {', '.join(available)}")
-    return available[code]
+def get_country(code: str) -> Country:
+    known = countries().get(code.lower())
+    if known is None:
+        raise ValueError(f"Unknown country '{code}'. Available: {', '.join(countries())}")
+    return known

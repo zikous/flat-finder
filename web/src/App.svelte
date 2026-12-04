@@ -16,6 +16,8 @@
     let nextToast = 1;
     let ready = $state(false); // the country is known: amounts, dates and portals are written its way
 
+    let loadError = $state(false);
+
     function parse(hash: string): Route {
         const match = hash.match(/^#\/search\/(\d+)\/?/);
         return match ? { page: "search", id: Number(match[1]) } : { page: "home" };
@@ -37,7 +39,9 @@
     });
 
     onMount(() => {
-        loadCountry().then(() => (ready = true));
+        loadCountry()
+            .then(() => (ready = true))
+            .catch(() => (loadError = true));
         const onHash = () => (route = parse(location.hash));
         window.addEventListener("hashchange", onHash);
         countUnseen();
@@ -77,7 +81,9 @@
 </header>
 
 <main>
-    {#if !ready}
+    {#if loadError}
+        <p>Couldn’t load the available countries. <button onclick={() => location.reload()}>Retry</button></p>
+    {:else if !ready}
         <!-- a moment: the country's settings are on their way -->
     {:else if route.page === "search"}
         {#key route.id}

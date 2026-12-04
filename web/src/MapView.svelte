@@ -84,7 +84,7 @@
                 compact: true,
                 customAttribution: [
                     '<a href="https://transitous.org/sources/">Transitous</a>',
-                    ...(country.code === "us" ? ['ZIP data © <a href="https://www.geonames.org/">GeoNames</a>'] : []),
+                    ...country.map_attributions,
                 ],
             },
         });

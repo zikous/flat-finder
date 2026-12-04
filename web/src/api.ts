@@ -1,3 +1,5 @@
+import { availableCountries, country, selectCountry, type CountryInfo } from "./country.svelte";
+export { country };
 // The shapes the server sends, and one function per API call.
 
 export type Point = { lat: number; lon: number };
@@ -120,7 +122,7 @@ export type Search = {
     ready: boolean;
     country: string; // the country it was made for
     country_name: string;
-    compatible: boolean; // made for the country this setup searches in
+    compatible: boolean; // the saved country has a registered provider
     counts: Record<Verdict, number>;
     watch: Watch | null;
     unseen_alerts: number;
@@ -263,7 +265,7 @@ const enc = encodeURIComponent;
 export const api = {
     searches: () => call<Search[]>("GET", "/searches"),
     search: (id: number) => call<Search>("GET", `/searches/${id}`),
-    createSearch: (name = "New search") => call<Search>("POST", "/searches", { name }),
+    createSearch: (name = "New search") => call<Search>("POST", "/searches", { name, country: country.code }),
     changeSearch: (id: number, changes: { name?: string; threshold?: number }) =>
         call<Search>("PATCH", `/searches/${id}`, changes),
     deleteSearch: (id: number) => call<unknown>("DELETE", `/searches/${id}`),
@@ -273,8 +275,11 @@ export const api = {
         call<Search>("POST", `/searches/${id}/answers`, { answers, note }),
     saveWishlist: (id: number, wishlist: Wishlist) => call<Search>("PUT", `/searches/${id}/wishlist`, wishlist),
     findArea: (q: string) =>
-        call<{ label: string; geometry: GeoJSON.Geometry; point: Point | null }>("GET", `/areas?q=${enc(q)}`),
-    suggestPlaces: (q: string) => call<Suggestion[]>("GET", `/places?q=${enc(q)}`),
+        call<{ label: string; geometry: GeoJSON.Geometry; point: Point | null }>(
+            "GET",
+            `/areas?q=${enc(q)}&country=${enc(country.code)}`,
+        ),
+    suggestPlaces: (q: string) => call<Suggestion[]>("GET", `/places?q=${enc(q)}&country=${enc(country.code)}`),
 
     startHunt: (id: number) => call<Job>("POST", `/searches/${id}/hunt`),
     cancelHunt: (id: number) => call<{ cancelled: boolean }>("DELETE", `/searches/${id}/hunt`),
@@ -304,37 +309,10 @@ export const api = {
     selectAssistant: (name: string) => call<AssistantStatus>("PUT", "/assistant", { name }),
 };
 
-// The country the server searches in: how amounts and dates are written, which portals, the examples shown. It is
-// loaded once before the app is shown (see App.svelte); until then it reads as the UK, so nothing is ever blank.
-export type CountryInfo = {
-    code: string;
-    name: string;
-    currency: string;
-    symbol: string;
-    locale: string;
-    coverage: string;
-    map_center: [number, number];
-    map_zoom: number;
-    place_hint: string;
-    example_brief: string;
-    portals: { name: string; label: string }[];
-};
-export const country: CountryInfo = {
-    code: "gb",
-    name: "United Kingdom",
-    currency: "GBP",
-    symbol: "£",
-    locale: "en-GB",
-    coverage: "",
-    map_center: [-1.9, 52.5],
-    map_zoom: 5.5,
-    place_hint: "A place, station, street or postcode",
-    example_brief: "",
-    portals: [],
-};
 export async function loadCountry() {
-    const found = await call<{ active: CountryInfo }>("GET", "/country").catch(() => null);
-    if (found) Object.assign(country, found.active);
+    const found = await call<{ active: CountryInfo; countries: CountryInfo[] }>("GET", "/country");
+    availableCountries.splice(0, availableCountries.length, ...found.countries);
+    selectCountry(found.active.code);
 }
 
 export const money = (amount: number | null | undefined) =>

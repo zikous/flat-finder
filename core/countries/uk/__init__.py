@@ -12,6 +12,8 @@ from core.places.transitous import Transitous
 class UnitedKingdom(Country):
     code = "gb"
     name = "the UK"  # written into sentences: "homes to rent in the UK"
+    map_center = (-1.9, 52.5)
+    map_zoom = 5.5
     currency = "GBP"
     symbol = "£"
     locale = "en-GB"

@@ -22,7 +22,7 @@ from core.wishlist.wishlist import Wishlist
 router = APIRouter(prefix="/api")
 AGENT = ["agent"]
 
-AGENT_INSTRUCTIONS = """Flat Finder finds homes to rent in the country the server is set up for (the UK by default) and
+AGENT_INSTRUCTIONS = """Flat Finder finds homes to rent in the country chosen for each search and
 judges each one against what the renter wants: budget, places to be near or commute to, areas, and wishes checked in the
 listing's text and photos. Use country to check the available listing coverage before starting a search.
 Typical flow: create_search -> read_brief (the renter's own words) -> answer_questions until the search is
@@ -54,6 +54,7 @@ App = Annotated[Finder, Depends(get_finder)]
 
 class NewSearch(BaseModel):
     name: str = "New search"
+    country: str = Field(default="gb", description="Country code from the country tool")
 
 
 class SearchChanges(BaseModel):
@@ -87,7 +88,7 @@ class AssistantChoice(BaseModel):
 
 @router.get("/country", tags=AGENT)
 async def country(app: App):
-    """The country this setup searches in (currency, portals, how to write amounts), and the others known."""
+    """Available countries, their listing coverage, and the default for new searches."""
     return app.country_info()
 
 
@@ -103,7 +104,7 @@ async def list_searches(app: App):
 @router.post("/searches", tags=AGENT)
 async def create_search(app: App, body: NewSearch):
     """Create an empty search. Then describe what the renter wants with read_brief."""
-    return app.create_search(body.name)
+    return app.create_search(body.name, body.country)
 
 
 @router.get("/searches/{search_id}", tags=AGENT)
@@ -146,13 +147,13 @@ async def edit_wishlist(app: App, search_id: int, body: Wishlist):
 
 
 @router.get("/areas")
-async def find_area(app: App, q: str = Query(min_length=2, max_length=120)):
-    return await app.find_area(q)
+async def find_area(app: App, q: str = Query(min_length=2, max_length=120), country: str = "gb"):
+    return await app.find_area(q, country)
 
 
 @router.get("/places")
-async def suggest_place(app: App, q: str = Query(min_length=2, max_length=120)):
-    return await app.suggest_place(q)
+async def suggest_place(app: App, q: str = Query(min_length=2, max_length=120), country: str = "gb"):
+    return await app.suggest_place(q, country)
 
 
 # --- hunting ----------------------------------------------------------------------------------------------------

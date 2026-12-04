@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.interval import IntervalTrigger
 
-from core.countries import selected_country
+from core.countries import get_country
 from core.hunting.jobs import Job, Jobs
 from infra.db import Database, now
 from infra.events import EventBus
@@ -60,11 +60,9 @@ class Watcher:
         self.scheduler = AsyncIOScheduler(timezone=timezone.utc)
         jobs.after.append(self.after_job)
 
-    def start(self, country: str) -> None:
+    def start(self) -> None:
         self.scheduler.start()
-        for watch in self.db.all(
-            "SELECT w.* FROM watches w JOIN searches s ON s.id=w.search_id WHERE s.country=?", (country,)
-        ):
+        for watch in self.db.all("SELECT * FROM watches"):
             self._schedule(watch)
 
     def stop(self) -> None:
@@ -126,14 +124,11 @@ class Watcher:
             return
         for key in job.result.get("new_matches", []):
             self.alerts.add(search_id, "new_match", f"New match: {self.listing_title(key)}", key)
+        money = get_country(self.db.one("SELECT country FROM searches WHERE id=?", (search_id,))["country"]).money
         for key, old, new in job.result.get("price_drops", []):
             self.alerts.add(
                 search_id, "price_drop", f"Price drop {money(old)} → {money(new)}: {self.listing_title(key)}", key
             )
-
-
-def money(amount: float) -> str:
-    return selected_country().money(amount)
 
 
 def _within_hours(start: str | None, end: str | None) -> bool:

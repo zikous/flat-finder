@@ -115,7 +115,7 @@ class Hunter:
             )
             report(progress)
 
-        criteria = criteria_for(wishlist)
+        criteria = criteria_for(wishlist, search.country)
         budget = Budget()
         learner = self._learner(search, budget)
 
@@ -219,6 +219,7 @@ class Hunter:
             search.wishlist.wishes,
             self.appraisals.taste(search.id),
             budget,
+            search.country,
         )
 
     async def check(self, search: Search, listing: Listing, report: Callable[[dict], None]) -> Appraisal:
@@ -248,7 +249,12 @@ class Hunter:
             publish()
 
         appraiser = Appraiser(
-            criteria_for(search.wishlist), learner, search.threshold, finished, shortlist=10**6, on_work=working_on
+            criteria_for(search.wishlist, search.country),
+            learner,
+            search.threshold,
+            finished,
+            shortlist=10**6,
+            on_work=working_on,
         )
         await appraiser.add(listing)
         appraiser.arrivals_done()
