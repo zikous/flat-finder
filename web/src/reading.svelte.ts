@@ -5,7 +5,7 @@ import { api } from "./api";
 export const reading = $state<Record<number, string>>({});
 const running = new Map<number, Promise<unknown>>();
 
-export function readBrief(id: number, request: string, onError: (error: unknown) => void) {
+export function readBrief(id: number, request: string, onError: (error: unknown) => void | Promise<unknown>) {
     reading[id] = request;
     const done = api
         .readBrief(id, request)

@@ -118,6 +118,9 @@ export type Search = {
     version: number;
     updated_at: string;
     ready: boolean;
+    country: string; // the country it was made for
+    country_name: string;
+    compatible: boolean; // made for the country this setup searches in
     counts: Record<Verdict, number>;
     watch: Watch | null;
     unseen_alerts: number;
@@ -301,8 +304,41 @@ export const api = {
     selectAssistant: (name: string) => call<AssistantStatus>("PUT", "/assistant", { name }),
 };
 
+// The country the server searches in: how amounts and dates are written, which portals, the examples shown. It is
+// loaded once before the app is shown (see App.svelte); until then it reads as the UK, so nothing is ever blank.
+export type CountryInfo = {
+    code: string;
+    name: string;
+    currency: string;
+    symbol: string;
+    locale: string;
+    place_hint: string;
+    example_brief: string;
+    portals: { name: string; label: string }[];
+};
+export const country: CountryInfo = {
+    code: "gb",
+    name: "United Kingdom",
+    currency: "GBP",
+    symbol: "£",
+    locale: "en-GB",
+    place_hint: "A place, station, street or postcode",
+    example_brief: "",
+    portals: [],
+};
+export async function loadCountry() {
+    const found = await call<{ active: CountryInfo }>("GET", "/country").catch(() => null);
+    if (found) Object.assign(country, found.active);
+}
+
 export const money = (amount: number | null | undefined) =>
-    amount == null ? "—" : `£${Math.round(amount).toLocaleString("en-GB")}`;
+    amount == null
+        ? "—"
+        : new Intl.NumberFormat(country.locale, {
+              style: "currency",
+              currency: country.currency,
+              maximumFractionDigits: 0,
+          }).format(amount);
 
 export const VERDICTS: Record<Verdict, string> = { match: "Match", maybe: "Maybe", reject: "Refused" };
 
@@ -322,8 +358,4 @@ export const FACTS: Record<string, string> = {
     wish: "Reading the ad and photos of",
 };
 
-export const PORTALS: Record<string, string> = {
-    rightmove: "Rightmove",
-    onthemarket: "OnTheMarket",
-    spareroom: "SpareRoom",
-};
+export const portalLabel = (name: string) => country.portals.find((portal) => portal.name === name)?.label ?? name;

@@ -87,6 +87,13 @@ It also exposes an MCP server at `http://localhost:8765/mcp`, so Claude Code or 
 Python (FastAPI, SQLite) for the backend, Svelte for the web app. Jobs survive restarts, so a hunt that was
 running when you closed it picks up where it left off.
 
+Everything specific to one country sits behind a `Country` in `core/countries`, the same way Claude and Codex
+sit behind one assistant interface: the map data, the journey planner, the property portals, the currency and the
+wording the web app shows (the web app asks the server, so it has no country hard-coded). Only the UK is set up
+so far. To add a country, write a package next to `core/countries/uk`, add it to `countries()`, and start with
+`FLAT_FINDER_COUNTRY=<code>`. Each search remembers the country it was made for; searches made for another
+country than the one running are listed apart on the home page and can't be opened or hunted until you switch.
+
 ## Heads up
 
 - It reads public listing pages, so if a site changes its layout, that site might stop working until I fix it.

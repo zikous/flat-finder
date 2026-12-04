@@ -1,9 +1,9 @@
 <script lang="ts">
-    import { api, type Suggestion } from "./api";
+    import { api, country, type Suggestion } from "./api";
 
     let {
         value = $bindable(),
-        placeholder = "A place, station, street or postcode",
+        placeholder = country.place_hint,
         onPick,
         onType,
         id,

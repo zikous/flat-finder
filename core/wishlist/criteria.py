@@ -18,6 +18,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from core.countries import selected_country
 from core.market.listing import MIN_SQFT, Listing, Place
 from core.places.geo import Point, Zones
 from core.places.travel import Travel, Trip
@@ -28,7 +29,13 @@ Group = Literal["price", "location", "wishes", "freshness", "size", "filters"]
 
 # How much each group counts towards the score. Groups a wishlist doesn't use simply drop out.
 GROUP_WEIGHTS = {"price": 25, "location": 25, "wishes": 35, "freshness": 10, "size": 5, "filters": 0}
+
+
 # How sure we are of a distance, by how precisely the home is placed.
+def money(amount: float) -> str:
+    return selected_country().money(amount)
+
+
 PRECISION_CONFIDENCE = {"exact": 1.0, "street": 0.9, "outcode": 0.5, "area": 0.4, "unknown": 0.0}
 SURE = 0.7  # a must-have / deal-breaker only rejects a listing when the assistant is at least this sure
 
@@ -95,7 +102,7 @@ class Budget(Criterion):
     group = "price"
 
     def __init__(self, low: int | None, high: int, tolerance_pct: float):
-        self.id, self.label = "budget", f"Up to £{high:,} a month"
+        self.id, self.label = "budget", f"Up to {money(high)} a month"
         self.low, self.high, self.tolerance = low, high, tolerance_pct / 100
 
     def judge(self, known: dict) -> Judgement:
@@ -103,10 +110,10 @@ class Budget(Criterion):
         if rent is None:
             return self.verdict("fail", 0, "No rent listed")
         if self.low and rent < self.low:
-            return self.verdict("fail", 0, f"£{rent:,} is under your £{self.low:,} minimum")
+            return self.verdict("fail", 0, f"{money(rent)} is under your {money(self.low)} minimum")
         limit = self.high * (1 + self.tolerance)
         if rent > limit:
-            return self.verdict("fail", 0, f"£{rent:,} is over your £{self.high:,} budget")
+            return self.verdict("fail", 0, f"{money(rent)} is over your {money(self.high)} budget")
         ratio = rent / self.high
         if ratio <= 0.75:
             value = 100
@@ -115,8 +122,8 @@ class Budget(Criterion):
         else:
             value = 50 * (limit - rent) / (limit - self.high)
         if rent > self.high:
-            return self.verdict("stretch", value, f"£{rent - self.high:,} over your budget (within tolerance)")
-        return self.verdict("pass", value, f"£{rent:,} a month, £{self.high - rent:,} under budget")
+            return self.verdict("stretch", value, f"{money(rent - self.high)} over your budget (within tolerance)")
+        return self.verdict("pass", value, f"{money(rent)} a month, {money(self.high - rent)} under budget")
 
 
 class BedroomCount(Criterion):

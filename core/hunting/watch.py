@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.interval import IntervalTrigger
 
+from core.countries import selected_country
 from core.hunting.jobs import Job, Jobs
 from infra.db import Database, now
 from infra.events import EventBus
@@ -124,7 +125,13 @@ class Watcher:
         for key in job.result.get("new_matches", []):
             self.alerts.add(search_id, "new_match", f"New match: {self.listing_title(key)}", key)
         for key, old, new in job.result.get("price_drops", []):
-            self.alerts.add(search_id, "price_drop", f"Price drop £{old:,} → £{new:,}: {self.listing_title(key)}", key)
+            self.alerts.add(
+                search_id, "price_drop", f"Price drop {money(old)} → {money(new)}: {self.listing_title(key)}", key
+            )
+
+
+def money(amount: float) -> str:
+    return selected_country().money(amount)
 
 
 def _within_hours(start: str | None, end: str | None) -> bool:

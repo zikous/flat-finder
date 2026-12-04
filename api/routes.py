@@ -22,8 +22,8 @@ from core.wishlist.wishlist import Wishlist
 router = APIRouter(prefix="/api")
 AGENT = ["agent"]
 
-AGENT_INSTRUCTIONS = """Flat Finder finds homes to rent in the UK (Rightmove, OnTheMarket, SpareRoom) and judges
-each one against what the renter wants: budget, places to be near or commute to, areas, and wishes checked in the
+AGENT_INSTRUCTIONS = """Flat Finder finds homes to rent in the country the server is set up for (the UK by default) and
+judges each one against what the renter wants: budget, places to be near or commute to, areas, and wishes checked in the
 listing's text and photos.
 Typical flow: create_search -> read_brief (the renter's own words) -> answer_questions until the search is
 ready -> start_hunt -> wait_for_job (repeat until done) -> get_results -> explain_listing for details.
@@ -83,6 +83,12 @@ class WatchSettings(BaseModel):
 
 class AssistantChoice(BaseModel):
     name: str
+
+
+@router.get("/country")
+async def country(app: App):
+    """The country this setup searches in (currency, portals, how to write amounts), and the others known."""
+    return app.country_info()
 
 
 # --- searches ---------------------------------------------------------------------------------------------------

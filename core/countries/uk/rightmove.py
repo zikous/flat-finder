@@ -39,8 +39,8 @@ class Rightmove(Portal):
         html = await self.page(f"{BASE}/property-to-rent/{outcode.upper()}.html", detail=True)
         return next_data(html, "Rightmove")["searchResults"]["searchParameters"]["locationIdentifier"]
 
-    async def scan(self, filters: ScanFilters, outcode: str) -> AsyncIterator[Page]:
-        location = await self._location_id(outcode)
+    async def scan(self, filters: ScanFilters, area: str) -> AsyncIterator[Page]:
+        location = await self._location_id(area)
         for number in range(PAGES_PER_AREA):
             params = {
                 "locationIdentifier": location,

@@ -3,7 +3,7 @@
     // homes found. Only the panel changes between the two, so nothing on the page jumps around.
     import { onMount, tick } from "svelte";
     import { fly } from "svelte/transition";
-    import { api, errorMessage, type Card, type Job, type Search, type Verdict } from "./api";
+    import { api, ApiError, errorMessage, type Card, type Job, type Search, type Verdict } from "./api";
     import CriteriaPanel from "./CriteriaPanel.svelte";
     import { Draft } from "./draft.svelte";
     import HomesPanel from "./HomesPanel.svelte";
@@ -35,6 +35,11 @@
     async function loadSearch(fresh = false) {
         try {
             const next = await api.search(id);
+            if (!next.compatible) {
+                toast(`“${next.name}” was made for ${next.country_name}, so it can't be opened here.`, "bad");
+                location.hash = "#/";
+                return;
+            }
             if (!search || next.updated_at !== search.updated_at) search = next;
             job = next.hunt;
             if (!draft || fresh) {
@@ -47,7 +52,8 @@
                 mode = job ? "homes" : "criteria";
             }
         } catch (error) {
-            toast(errorMessage(error), "bad");
+            // A search that was just dropped (a request for another country) goes quietly back home.
+            if (!(error instanceof ApiError && error.status === 404)) toast(errorMessage(error), "bad");
             location.hash = "#/";
         }
     }
