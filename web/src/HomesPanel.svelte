@@ -35,6 +35,25 @@
         toast: (text: string, kind?: "info" | "good" | "bad") => void;
     } = $props();
 
+    // Coming back from a home, the list is where it was: same scroll position, the home just looked at in view.
+    let list = $state<HTMLElement>();
+    let scrolled = 0;
+    let lastOpened: string | null = null;
+    $effect.pre(() => {
+        if (open) {
+            lastOpened = open;
+            scrolled = list?.scrollTop ?? scrolled; // the list is still on the page here, just before it goes
+        }
+    });
+    $effect(() => {
+        if (open || !list) return;
+        list.scrollTop = scrolled;
+        const card = lastOpened
+            ? [...list.children].find((el) => (el as HTMLElement).dataset.key === lastOpened)
+            : null;
+        (card as HTMLElement | undefined)?.scrollIntoView({ block: "nearest" });
+    });
+
     const FILTERS: [Verdict, string][] = [
         ["match", "Matches"],
         ["maybe", "Maybe"],
@@ -93,7 +112,7 @@
                 </label>
             </div>
         </div>
-        <div class="homes-list">
+        <div class="homes-list" bind:this={list}>
             {#each blocked as problem}<p class="blocked-note small">{problem}</p>{/each}
             {#if cards.length === 0}
                 {#if hunting}

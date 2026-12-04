@@ -25,7 +25,7 @@
     };
 </script>
 
-<article class="result-card {card.verdict}" class:selected class:removed={card.removed}>
+<article class="result-card {card.verdict}" class:selected class:removed={card.removed} data-key={card.key}>
     <!-- The photo opens the home too; the arrows only change the photo. -->
     <div class="photo" role="button" tabindex="-1" onclick={onOpen} onkeydown={(e) => e.key === "Enter" && onOpen()}>
         {#if photos.length}

@@ -1213,66 +1213,114 @@ input[type="number"]::-webkit-inner-spin-button {
 .map-bar .place-picker input:focus {
     background: var(--surface-2);
 }
+.map-bar .btn.tool {
+    width: 34px;
+    padding: 0;
+    justify-content: center;
+}
+.map-bar .btn.tool svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linejoin: round;
+}
+.map-bar .btn.tool circle {
+    fill: var(--surface);
+}
 .map-bar .btn {
     height: 32px;
 }
 .map-chips {
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
+    align-items: flex-start;
     gap: 6px;
     max-width: 100%;
+    max-height: 46vh;
+    padding: 2px 2px 6px;
+    overflow-y: auto;
+}
+/* One wanted place or area: its chip, a quick button to leave a part of it out, and the parts left out below. */
+.chip-group {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+}
+.chip-pill {
+    display: inline-flex;
+    align-items: center;
+    height: 32px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    box-shadow: var(--shadow-sm);
+}
+.chip-pill.want {
+    background: #f3fbf7;
+    border-color: #cbe9da;
+}
+.chip-pill.avoid {
+    background: #fff6f5;
+    border-color: #f6d2cd;
+}
+.chip-pill:hover,
+.chip-pill:has([data-state="open"]) {
+    border-color: var(--line-2);
+    box-shadow: var(--shadow-md);
 }
 .map-chip {
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    height: 30px;
-    padding: 0 12px 0 10px;
+    height: 100%;
+    padding: 0 10px 0 12px;
     font: 500 0.8125rem var(--font);
     color: var(--ink);
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    box-shadow: var(--shadow-sm);
+}
+.chip-action {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 100%;
+    padding: 0;
+    color: var(--muted);
+    background: transparent;
+    border: 0;
+    border-left: 1px solid #cbe9da;
     cursor: pointer;
-    transition:
-        border-color 0.15s,
-        box-shadow 0.15s;
 }
-.map-chip.want {
-    background: #f3fbf7;
-    border-color: #cbe9da;
+.chip-pill.avoid .chip-action {
+    border-left-color: #f6d2cd;
 }
-.map-chip.avoid {
-    background: #fff6f5;
-    border-color: #f6d2cd;
+.chip-action:last-child {
+    border-radius: 0 999px 999px 0;
 }
-.map-chip:hover,
-.map-chip[data-state="open"] {
-    border-color: var(--line-2);
-    box-shadow: var(--shadow-md);
+.chip-action:hover,
+.chip-action[data-state="open"] {
+    color: var(--ink);
+    background: rgb(0 0 0 / 0.05);
 }
-/* A green area with what belongs to it: the parts left out, and the button to leave out another. */
-.chip-group {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px;
+.chip-action.danger:hover {
+    color: #b42318;
+    background: #fdeceb;
 }
-.chip-caret {
-    width: 14px;
-    height: 14px;
-    margin-right: -4px;
+.chip-action svg {
+    width: 17px;
+    height: 17px;
     fill: none;
-    stroke: var(--muted);
-    stroke-width: 2;
+    stroke: currentColor;
+    stroke-width: 1.8;
     stroke-linecap: round;
     stroke-linejoin: round;
 }
 .part-chip {
     display: inline-flex;
     align-items: center;
-    height: 30px;
+    height: 28px;
+    margin-left: 16px;
     padding: 0 4px 0 11px;
     font: 500 0.8125rem var(--font);
     color: #b42318;
@@ -1296,32 +1344,13 @@ input[type="number"]::-webkit-inner-spin-button {
 .part-remove:hover {
     background: #fbdcd8;
 }
-.part-remove svg,
-.leave-btn svg {
+.part-remove svg {
     width: 14px;
     height: 14px;
     fill: none;
     stroke: currentColor;
     stroke-width: 2.2;
     stroke-linecap: round;
-}
-.leave-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    height: 30px;
-    padding: 0 11px 0 8px;
-    font: 500 0.8125rem var(--font);
-    color: #b42318;
-    background: var(--surface);
-    border: 1px dashed #e8a9a1;
-    border-radius: 999px;
-    cursor: pointer;
-}
-.leave-btn:hover,
-.leave-btn[data-state="open"] {
-    background: #fff6f5;
-    border-style: solid;
 }
 .chip-editor > .btn {
     justify-self: start;
