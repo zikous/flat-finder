@@ -103,7 +103,8 @@ class Jobs:
             (kind, json.dumps(payload), dedupe_key, PRIORITY[trigger], trigger, now()),
         )
         self.db.commit()
-        job = self.get(cursor.lastrowid)
+        job = self.get(cursor.lastrowid or 0)
+        assert job is not None
         self.events.publish("job.queued", job.model_dump())
         self._wake.set()
         return job
@@ -202,6 +203,7 @@ class Jobs:
     def _finished(self, job_id: int) -> None:
         self.events.forget(f"job:{job_id}")  # a held progress report would make it look running again
         job = self.get(job_id)
+        assert job is not None
         self.events.publish("job.finished", job.model_dump())
         for future in self._waiters.pop(job_id, []):
             if not future.done():

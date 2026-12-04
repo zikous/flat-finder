@@ -29,6 +29,18 @@ wheels = [
 ]
 
 [[package]]
+name = "aiostream"
+version = "0.8.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/5e/7f/290a5d55307768ab64b4479a16f0ba01c4361e5735cc8cd9b35d53d77d92/aiostream-0.8.2.tar.gz", hash = "sha256:c29eefe214fe2719c211e2e57d301b993eda915ef6f9a8fc4ff83ff657bf48fc", size = 47676, upload-time = "2026-11-15T17:30:31.368Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/27/18/6801b0356030d8e4072ba1162880b195a6a130403ea2f3c094c3ad6bb06b/aiostream-0.8.2-py3-none-any.whl", hash = "sha256:a7a4421c565108024690981a81b27c8eec136f2111dac904b9dbed463449f631", size = 44285, upload-time = "2026-11-15T17:30:29.97Z" },
+]
+
+[[package]]
 name = "annotated-doc"
 version = "0.0.7"
 source = { registry = "https://pypi.org/simple" }
@@ -496,6 +508,7 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "aiolimiter" },
+    { name = "aiostream" },
     { name = "apscheduler" },
     { name = "beautifulsoup4" },
     { name = "claude-agent-sdk" },
@@ -517,6 +530,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "aiolimiter", specifier = ">=1.3.0" },
+    { name = "aiostream", specifier = ">=0.8.2" },
     { name = "apscheduler", specifier = ">=3.10,<4" },
     { name = "beautifulsoup4", specifier = ">=4.12" },
     { name = "claude-agent-sdk", specifier = ">=0.2.189" },

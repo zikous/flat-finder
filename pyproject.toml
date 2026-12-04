@@ -21,6 +21,7 @@ dependencies = [
   "fastmcp>=4.2.6",
   "claude-agent-sdk>=0.2.189",
   "openai-codex>=0.174.0",
+  "aiostream>=0.8.2",
 ]
 
 [tool.uv]

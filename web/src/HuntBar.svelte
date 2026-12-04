@@ -152,6 +152,12 @@
                     {#if seen}
                         <p class="small muted">{seen} homes found · {done} checked</p>
                     {/if}
+                    {#if progress.copies}
+                        <p class="small muted">
+                            {progress.copies} repeat listing{progress.copies === 1 ? "" : "s"} skipped (same home as one already
+                            checked)
+                        </p>
+                    {/if}
                     {#if progress.facts}
                         <p class="small muted">
                             {progress.facts.placed} placed · {progress.facts.trips} journeys · {progress.facts.opened} pages

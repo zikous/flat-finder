@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import AsyncIterator
+from typing import Any
 
 from core.market.listing import MIN_SQFT, Listing, Photo, Place
 from core.market.portal import (
@@ -134,7 +135,7 @@ def _page_model(html: str) -> dict:
     except (ValueError, KeyError) as error:
         raise Broken("Rightmove returned unreadable listing data") from error
 
-    def unflatten(index: int):
+    def unflatten(index: int) -> Any:
         value = table[index]
         if isinstance(value, dict):
             return {key: unflatten(item) for key, item in value.items()}

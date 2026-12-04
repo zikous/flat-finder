@@ -88,6 +88,7 @@ class SmartClient:
                 raise _Retry(response)
             return response
 
+        response: httpx.Response | None = None
         try:
             async for retry in AsyncRetrying(
                 retry=retry_if_exception(lambda error: isinstance(error, (_Retry, Broken))),
@@ -99,6 +100,7 @@ class SmartClient:
                     response = await attempt()
         except _Retry as still_failing:
             response = still_failing.response
+        assert response is not None
         return _checked(response, host)
 
     async def post_json(self, url: str, body: dict, *, limit: str) -> httpx.Response:

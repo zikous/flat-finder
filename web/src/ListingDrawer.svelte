@@ -4,7 +4,7 @@
     import { fly } from "svelte/transition";
     import { prefersReducedMotion } from "svelte/motion";
     import { onMount } from "svelte";
-    import { api, errorMessage, money, VERDICTS, type Judgement, type ListingDetail } from "./api";
+    import { api, errorMessage, money, portalName, VERDICTS, type Judgement, type ListingDetail } from "./api";
     import ListingActions from "./ListingActions.svelte";
     import { on } from "./live";
 
@@ -191,6 +191,17 @@
                 <p class="listing-address">
                     {listing.address}{listing.place.district ? ` · ${listing.place.district}` : ""}
                 </p>
+                {#if detail.card.also_on?.length}
+                    <p class="also-on">
+                        <span class="muted">The same home is also listed on</span>
+                        {#each detail.card.also_on as other, i (other.key)}
+                            {i ? "·" : ""}
+                            <a href={other.url} target="_blank" rel="noopener noreferrer">
+                                {portalName(other.portal)}{#if other.rent_pcm}{" "}{money(other.rent_pcm)}{/if}
+                            </a>
+                        {/each}
+                    </p>
+                {/if}
                 <ul class="fact-chips">
                     {#if listing.bedrooms != null}<li>
                             {listing.bedrooms === 0 ? "Studio" : `${listing.bedrooms} bed`}

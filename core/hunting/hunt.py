@@ -9,8 +9,9 @@ from __future__ import annotations
 import asyncio
 import os
 import time
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 
+from aiostream import pipe, stream
 from pydantic import BaseModel
 
 from core.appraisal.appraisals import Appraisals
@@ -18,6 +19,7 @@ from core.appraisal.appraiser import Appraiser
 from core.appraisal.facts import Budget, FactSheet, Learner
 from core.appraisal.reading import Reader
 from core.appraisal.verdict import Appraisal
+from core.market.duplicates import Duplicates
 from core.market.listing import Listing, Listings
 from core.market.portal import Portal, ScanFilters
 from core.places.geo import Geo
@@ -31,6 +33,8 @@ from infra.http import Blocked, Broken, Gone
 
 MAX_AREAS = int(os.environ.get("FLAT_FINDER_MAX_AREAS", "10"))  # postcode districts scanned per hunt
 MIN_PRICE_DROP = 25
+SETTLE_PAGES = 25  # pages opened just to tell two listings apart, so the appraiser keeps most of its budget
+SETTLING = 4  # listings being stored and compared (and perhaps opened) at once
 
 
 class HuntOutcome(BaseModel):
@@ -39,6 +43,7 @@ class HuntOutcome(BaseModel):
     price_drops: list[tuple[str, int, int]] = []  # (listing key, old rent, new rent)
     portals: dict[str, dict] = {}
     seen: int = 0
+    copies: int = 0  # homes met again under another listing (another portal, or relisted): appraised once
 
 
 def reach_km(destination: Destination) -> float:
@@ -47,7 +52,7 @@ def reach_km(destination: Destination) -> float:
     if destination.max_km:
         return destination.max_km * stretch
     speed, overhead = ESTIMATE[destination.mode]
-    return max(1.0, (destination.max_minutes * stretch - overhead) / 60 * speed / STREET_DETOUR * 1.3)
+    return max(1.0, ((destination.max_minutes or 0) * stretch - overhead) / 60 * speed / STREET_DETOUR * 1.3)
 
 
 class Hunter:
@@ -57,6 +62,7 @@ class Hunter:
         events: EventBus,
         listings: Listings,
         appraisals: Appraisals,
+        duplicates: Duplicates,
         portals: list[Portal],
         geo: Geo,
         travel: Travel,
@@ -66,6 +72,7 @@ class Hunter:
         self.events = events
         self.listings = listings
         self.appraisals = appraisals
+        self.duplicates = duplicates
         self.portals = portals
         self.geo = geo
         self.travel = travel
@@ -76,7 +83,7 @@ class Hunter:
         groups: list[list[str]] = []
         included = [z for z in wishlist.zones if z.geometry and not z.avoid]
         if included:
-            groups = [await self.geo.outcodes_in(zone.geometry) for zone in included]
+            groups = [await self.geo.outcodes_in(zone.geometry) for zone in included if zone.geometry]
         else:
             for destination in wishlist.destinations:
                 if destination.reach:  # the real area reachable in time
@@ -98,6 +105,7 @@ class Hunter:
         started_at, started = now(), time.monotonic()
         outcome = HuntOutcome(search_id=search.id)
         verdicts: dict[str, str] = {}  # listing key -> verdict in this hunt
+        appraised_homes: set[str] = set()  # one listing of each home is appraised, however many there are of it
         progress = {"stage": "areas", "areas": [], "portals": {}, "current": None, "eta_seconds": None}
 
         def publish() -> None:
@@ -105,6 +113,7 @@ class Hunter:
             progress["checked"] = dict(appraiser.counts)
             progress["budget"] = {"pages": budget.details, "readings": budget.readings}
             progress["assistant_problem"] = budget.assistant_down
+            progress["copies"] = outcome.copies
             progress["matches"] = sum(verdict == "match" for verdict in verdicts.values())
             progress["maybes"] = sum(verdict == "maybe" for verdict in verdicts.values())
             done = appraiser.counts["finished"] + appraiser.counts["rejected"]
@@ -140,7 +149,7 @@ class Hunter:
 
         areas = await self.areas(wishlist)
         filters = ScanFilters(
-            max_rent=round(wishlist.budget.max * (1 + wishlist.budget.tolerance_pct / 100)),
+            max_rent=round((wishlist.budget.max or 0) * (1 + wishlist.budget.tolerance_pct / 100)),
             min_rent=wishlist.budget.min,
             min_bedrooms=wishlist.bedrooms.min,
             max_bedrooms=wishlist.bedrooms.max,
@@ -164,17 +173,16 @@ class Hunter:
             }
         publish()
 
-        async def scan(portal: Portal, outcode: str) -> None:
+        # The hunt is a stream: every portal and area is scanned at once, and each listing flows on through
+        # `settle` (stored, compared with the others, its page opened if that is what it takes to tell) and
+        # into the appraiser, while the scan carries on.
+        async def scan(portal: Portal, outcode: str) -> AsyncIterator[Listing]:
             state = progress["portals"][portal.name]
             reached_end = False
             try:
                 async for page in portal.scan(filters, outcode):
                     for found in page.listings:
-                        listing, old_rent = self.listings.save(found)
-                        outcome.seen += 1
-                        if old_rent and listing.rent_pcm and old_rent - listing.rent_pcm >= MIN_PRICE_DROP:
-                            outcome.price_drops.append((listing.key, old_rent, listing.rent_pcm))
-                        await appraiser.add(listing)
+                        yield found
                     state["found"] += len(page.listings)
                     reached_end = page.last
                     publish()
@@ -189,13 +197,36 @@ class Hunter:
                 state["status"] = ("blocked" if state["blocked"] else "problem") if everything_failed else "done"
             publish()
 
-        async def scan_everything() -> None:
-            await asyncio.gather(*(scan(portal, outcode) for portal in portals for outcode in areas))
+        tellings = SETTLE_PAGES
+
+        async def settle(found: Listing) -> tuple[Listing, int | None]:
+            listing, old_rent = self.listings.save(found)
+            nonlocal tellings
+            if tellings > 0 and not listing.detailed and self.duplicates.unsure(listing):
+                tellings -= 1
+                listing = await learner.open_page(listing) or listing
+            return listing, old_rent
+
+        async def appraise_arrivals() -> None:
+            listings = stream.merge(*(scan(portal, outcode) for portal in portals for outcode in areas))
+            settled = listings | pipe.map(settle, task_limit=SETTLING)
+            async with settled.stream() as arrivals:
+                async for listing, old_rent in arrivals:
+                    outcome.seen += 1
+                    if old_rent and listing.rent_pcm and old_rent - listing.rent_pcm >= MIN_PRICE_DROP:
+                        outcome.price_drops.append((listing.key, old_rent, listing.rent_pcm))
+                    home = self.duplicates.original_of(listing.key)
+                    if home in appraised_homes:
+                        outcome.copies += 1
+                        self.appraisals.touch(search.id, listing.key)  # still listed, so not "taken down"
+                        continue
+                    appraised_homes.add(home)
+                    await appraiser.add(listing)
             progress["stage"] = "checking"
             appraiser.arrivals_done()
             publish()
 
-        await asyncio.gather(scan_everything(), appraiser.run())
+        await asyncio.gather(appraise_arrivals(), appraiser.run())
 
         for name, state in progress["portals"].items():
             if state["complete"] and state["status"] == "done":
@@ -208,6 +239,7 @@ class Hunter:
         return outcome
 
     def _learner(self, search: Search, budget: Budget) -> Learner:
+        assert search.wishlist is not None
         return Learner(
             self.db,
             self.listings,

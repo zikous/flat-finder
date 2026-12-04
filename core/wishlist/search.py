@@ -67,7 +67,7 @@ class Searches:
             (name, brief, Wishlist().model_dump_json(), t, t),
         )
         self.db.commit()
-        return self.get(cursor.lastrowid)
+        return self.get(cursor.lastrowid or 0)
 
     def save(self, search: Search) -> Search:
         """Store the draft; when it is ready to hunt with, it also becomes the active wishlist (new version)."""

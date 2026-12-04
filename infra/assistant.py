@@ -9,7 +9,7 @@ import os
 import re
 import shutil
 from pathlib import Path
-from typing import TypeVar
+from typing import Any, TypeVar
 
 from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKError, CLINotFoundError, ResultMessage, query
 from openai_codex import ApprovalMode, AsyncCodex, CodexError, ImageInput, Sandbox, TextInput
@@ -151,8 +151,9 @@ class Codex(Tool):
     async def _client(self) -> AsyncCodex:
         async with self._starting:
             if self._codex is None:
-                self._codex = AsyncCodex()
-                await self._codex.__aenter__()
+                codex = AsyncCodex()
+                await codex.__aenter__()
+                self._codex = codex
             return self._codex
 
     async def answer(self, prompt: str, schema: dict, system: str, photos: list[bytes], timeout: float) -> dict:
@@ -182,7 +183,7 @@ class Codex(Tool):
 def strict_schema(schema: dict) -> dict:
     """OpenAI's structured output wants every object closed, every property required, and no defaults."""
 
-    def fix(node):
+    def fix(node: Any) -> Any:
         if isinstance(node, dict):
             node = {key: fix(value) for key, value in node.items() if key not in ("default", "title")}
             if node.get("type") == "object" and "properties" in node:

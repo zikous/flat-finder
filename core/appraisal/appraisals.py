@@ -10,7 +10,21 @@ from core.market.listing import Listing
 from infra.db import Database, now
 
 Sort = Literal["score", "price", "newest"]
-VERDICT_RANK = "CASE a.verdict WHEN 'match' THEN 0 WHEN 'maybe' THEN 1 ELSE 2 END"
+
+
+def _rank(alias: str) -> str:
+    return f"CASE {alias}.verdict WHEN 'match' THEN 0 WHEN 'maybe' THEN 1 ELSE 2 END"
+
+
+VERDICT_RANK = _rank("a")
+# A listing that is a copy of one this search also has is not listed twice: the original stands for it as long as it
+# is still up and at least as good, and a home the renter dismissed stays dismissed when it turns up again.
+COPY_SHOWN_ELSEWHERE = f"""NOT EXISTS (
+    SELECT 1 FROM listing_matches m
+    JOIN appraisals o ON o.search_id=a.search_id AND o.listing_key=m.original_key
+    LEFT JOIN feedback g ON g.search_id=o.search_id AND g.listing_key=o.listing_key
+    WHERE m.listing_key=a.listing_key
+      AND (g.state='dismissed' OR (o.removed_at IS NULL AND {_rank("o")} <= {VERDICT_RANK})))"""
 
 
 class Appraisals:
@@ -41,6 +55,13 @@ class Appraisals:
         )
         return previous["verdict"] if previous else None
 
+    def touch(self, search_id: int, key: str) -> None:
+        """The listing is still up, though this hunt did not appraise it again."""
+        self.db.execute(
+            "UPDATE appraisals SET last_seen=?, removed_at=NULL WHERE search_id=? AND listing_key=?",
+            (now(), search_id, key),
+        )
+
     def mark_removed(self, search_id: int, portal: str, before: str) -> int:
         """Listings of a fully scanned portal that this hunt did not see again have been taken down."""
         cursor = self.db.execute(
@@ -52,9 +73,10 @@ class Appraisals:
 
     def counts(self, search_id: int) -> dict[str, int]:
         rows = self.db.all(
-            """SELECT a.verdict, COUNT(*) AS n FROM appraisals a
+            f"""SELECT a.verdict, COUNT(*) AS n FROM appraisals a
                LEFT JOIN feedback f ON f.search_id=a.search_id AND f.listing_key=a.listing_key
                WHERE a.search_id=? AND a.removed_at IS NULL AND COALESCE(f.state, 'none') != 'dismissed'
+               AND {COPY_SHOWN_ELSEWHERE}
                GROUP BY a.verdict""",
             (search_id,),
         )
@@ -73,7 +95,7 @@ class Appraisals:
         limit: int = 100,
         offset: int = 0,
     ) -> list[dict]:
-        where = ["a.search_id=?", f"a.verdict IN ({','.join('?' * len(verdicts))})"]
+        where = ["a.search_id=?", f"a.verdict IN ({','.join('?' * len(verdicts))})", COPY_SHOWN_ELSEWHERE]
         params: list = [search_id, *verdicts]
         if saved_only:
             where.append("f.state='saved'")

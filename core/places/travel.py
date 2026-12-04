@@ -13,8 +13,8 @@ from datetime import datetime, time, timedelta
 from typing import Literal
 
 from pydantic import BaseModel
+from shapely.geometry import MultiPolygon, mapping
 from shapely.geometry import Point as Spot
-from shapely.geometry import mapping
 from shapely.ops import transform, unary_union
 
 from core.places.geo import Point
@@ -131,7 +131,7 @@ def _to_geojson(shapes_km: list, centre: Point) -> dict:
     lat_km, lon_km = 111.32, 111.32 * math.cos(math.radians(centre.lat))
     # Close small gaps between neighbouring stops (grow then shrink by 300 m), drop crumbs, smooth the outline.
     merged = unary_union(shapes_km).buffer(0.3).buffer(-0.3)
-    if merged.geom_type == "MultiPolygon":
+    if isinstance(merged, MultiPolygon):
         merged = unary_union([part for part in merged.geoms if part.area > 0.05])
     merged = merged.simplify(0.08)
     lonlat = transform(lambda x, y, z=None: (centre.lon + x / lon_km, centre.lat + y / lat_km), merged)

@@ -7,6 +7,7 @@ same routes and served at /mcp. Add it with: claude mcp add --transport http fla
 from __future__ import annotations
 
 import json
+from enum import Enum
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, Header, Query, Request
@@ -20,7 +21,7 @@ from core.wishlist.wishlist import Wishlist
 
 # Every route is `async`: they all run on the event loop, the one thread the database connection is used from.
 router = APIRouter(prefix="/api")
-AGENT = ["agent"]
+AGENT: list[str | Enum] = ["agent"]
 
 AGENT_INSTRUCTIONS = """Flat Finder finds homes to rent in the UK (Rightmove, OnTheMarket, SpareRoom) and judges
 each one against what the renter wants: budget, places to be near or commute to, areas, and wishes checked in the
@@ -186,7 +187,16 @@ async def get_results(
     offset: int = Query(default=0, ge=0),
 ):
     """Appraised listings, best first: matches and maybes unless `verdict` says otherwise."""
-    return app.results(search_id, verdict, sort, saved_only, include_dismissed, include_removed, limit, offset)
+    return app.results(
+        search_id,
+        list(verdict) if verdict else None,
+        sort,
+        saved_only,
+        include_dismissed,
+        include_removed,
+        limit,
+        offset,
+    )
 
 
 @router.get("/searches/{search_id}/listings/{key}", tags=AGENT)

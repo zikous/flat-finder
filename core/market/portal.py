@@ -16,7 +16,7 @@ from datetime import datetime, timedelta, timezone
 
 from pydantic import BaseModel
 
-from core.market.listing import Listing
+from core.market.listing import Furnishing, Listing
 from infra.http import Broken, SmartClient
 
 PAGES_PER_AREA = int(os.environ.get("FLAT_FINDER_PAGES_PER_AREA", "2"))
@@ -96,7 +96,7 @@ def money(text: str) -> float | None:
     return float(match.group(1).replace(",", "")) if match else None
 
 
-def furnishing_in(text: str) -> str | None:
+def furnishing_in(text: str) -> Furnishing | None:
     """Portals mostly bury furnishing in free text. None when the text is silent or offers both."""
     lowered = (text or "").lower()
     if "part furnished" in lowered or "part-furnished" in lowered:

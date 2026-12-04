@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Callable
 from typing import Literal
 
 from pydantic import BaseModel
@@ -27,6 +28,7 @@ class Place(BaseModel):
     district: str | None = None  # local authority, e.g. "Hackney" or "Manchester"
 
 
+Furnishing = Literal["furnished", "unfurnished", "part-furnished"]
 MIN_SQFT = 100  # anything smaller is a placeholder, not a real floor area
 
 
@@ -40,7 +42,7 @@ class Listing(BaseModel):
     bedrooms: int | None = None
     bathrooms: int | None = None
     kind: str | None = None  # "flat", "house", "studio", "room"... as the portal says
-    furnishing: Literal["furnished", "unfurnished", "part-furnished"] | None = None
+    furnishing: Furnishing | None = None
     available: str | None = None  # ISO date, or "now"
     size_sqft: int | None = None
     description: str = ""
@@ -90,6 +92,11 @@ class Listings:
 
     def __init__(self, db: Database):
         self.db = db
+        self._observers: list[Callable[[Listing], None]] = []
+
+    def observe(self, observer: Callable[[Listing], None]) -> None:
+        """Call `observer` with every listing that is saved (once it is stored)."""
+        self._observers.append(observer)
 
     def get(self, key: str) -> Listing | None:
         row = self.db.one("SELECT data FROM listings WHERE key=?", (key,))
@@ -115,6 +122,8 @@ class Listings:
         )
         if merged.rent_pcm is not None and (known is None or known.rent_pcm != merged.rent_pcm):
             self.db.execute("INSERT INTO price_history VALUES(?, ?, ?)", (merged.key, merged.rent_pcm, t))
+        for observer in self._observers:
+            observer(merged)
         return merged, known.rent_pcm if known else None
 
     def price_history(self, key: str) -> list[dict]:

@@ -10,6 +10,7 @@ from core.appraisal.verdict import Appraisal
 from core.hunting.hunt import Hunter, card
 from core.hunting.jobs import Job, Jobs
 from core.hunting.watch import Alerts, Watcher
+from core.market.duplicates import Duplicates
 from core.market.gallery import Gallery
 from core.market.listing import Listing, Listings
 from core.market.onthemarket import OnTheMarket
@@ -39,6 +40,8 @@ class Finder:
         self.assistant = Assistant(self.db, self.limits, self.events)
         self.gallery = Gallery(self.http, data / "photos")
         self.listings = Listings(self.db)
+        self.duplicates = Duplicates(self.db)
+        self.listings.observe(self.duplicates.observe)  # every saved listing is compared with the ones like it
         self.searches = Searches(self.db)
         self.appraisals = Appraisals(self.db)
         self.interview = Interview(self.assistant)
@@ -48,6 +51,7 @@ class Finder:
             self.events,
             self.listings,
             self.appraisals,
+            self.duplicates,
             self.portals,
             self.geo,
             self.travel,
@@ -61,6 +65,7 @@ class Finder:
 
     async def start(self) -> None:
         self.db.start()
+        self.duplicates.catch_up()  # listings stored before they were compared
         self.jobs.start()
         self.watcher.start()
 
@@ -166,7 +171,7 @@ class Finder:
                 destination.point = found.point if found else None
             # The real area reachable in time (worked out again only when the place or its limit changes).
             key = destination.reach_key()
-            if key is None:
+            if key is None or destination.point is None:
                 destination.reach = destination.reach_basis = None
             elif key != destination.reach_basis:
                 stretch = 1 + destination.tolerance_pct / 100
@@ -174,7 +179,7 @@ class Finder:
                     minutes = destination.max_minutes * stretch
                     destination.reach = await self.travel.reach(destination.point, minutes, destination.mode)
                 else:
-                    destination.reach = circle(destination.point, destination.max_km * stretch)
+                    destination.reach = circle(destination.point, (destination.max_km or 0) * stretch)
                 destination.reach_basis = key if destination.reach else None
         for zone in wishlist.zones:
             if zone.geometry is None and zone.radius_km and zone.point:
@@ -268,9 +273,13 @@ class Finder:
             limit,
             offset,
         )
-        return {"counts": self.appraisals.counts(search_id), "items": [self._card(row) for row in rows]}
+        return {"counts": self.appraisals.counts(search_id), "items": self._cards(rows)}
 
-    def _card(self, row: dict) -> dict:
+    def _cards(self, rows: list[dict]) -> list[dict]:
+        elsewhere = self.duplicates.others([row["listing_key"] for row in rows])
+        return [self._card(row, elsewhere[row["listing_key"]]) for row in rows]
+
+    def _card(self, row: dict, also_on: list[dict] | None = None) -> dict:
         listing = Listing.model_validate(row["listing"])
         result = card(listing, Appraisal.model_validate(row["appraisal"]))
         history = self.listings.price_history(listing.key)
@@ -282,6 +291,7 @@ class Finder:
             "removed": row["removed_at"] is not None,
             "first_seen": row["first_seen"],
             "price_drop": drop if drop > 0 else 0,
+            "also_on": also_on or [],  # the same home on other portals, or relisted
         }
 
     async def listing(self, search_id: int, key: str) -> dict:
@@ -301,7 +311,7 @@ class Finder:
         return {
             "listing": listing.model_dump(),
             "appraisal": row["appraisal"],
-            "card": self._card({**row, "listing": listing.model_dump()}),
+            "card": self._card({**row, "listing": listing.model_dump()}, self.duplicates.others([key])[key]),
             "price_history": self.listings.price_history(key),
             "feedback": {"state": row["state"], "note": row["note"]},
         }
@@ -315,9 +325,10 @@ class Finder:
 
     def shortlist(self) -> list[dict]:
         """Every saved listing across all searches."""
+        rows = self.appraisals.shortlist()
         return [
-            {**self._card(row), "search_id": row["search_id"], "search_name": row["search_name"]}
-            for row in self.appraisals.shortlist()
+            {**card, "search_id": row["search_id"], "search_name": row["search_name"]}
+            for row, card in zip(rows, self._cards(rows))
         ]
 
     # --- watching ------------------------------------------------------------------------------------------------

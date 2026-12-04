@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { money, VERDICTS, type Card } from "./api";
+    import { money, portalName, VERDICTS, type Card } from "./api";
 
     import ListingActions from "./ListingActions.svelte";
 
@@ -62,6 +62,18 @@
         {#if !card.complete}<span class="pill small">Not fully checked</span>{/if}
         {#if card.removed}<span class="pill alert small">No longer listed</span>{/if}
     </button>
+    {#if card.also_on?.length}
+        <p class="also-on small">
+            <span class="muted">Also on</span>
+            {#each card.also_on as other, i (other.key)}
+                {i ? "·" : ""}
+                <a href={other.url} target="_blank" rel="noopener noreferrer">
+                    {portalName(other.portal)}{#if other.rent_pcm && other.rent_pcm !== card.rent_pcm}
+                        {" "}{money(other.rent_pcm)}{/if}
+                </a>
+            {/each}
+        </p>
+    {/if}
 
     <ListingActions saved={card.state === "saved"} portal={card.portal} url={card.url} {onFeedback} />
 </article>

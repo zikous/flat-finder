@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from core.appraisal.reading import Reader, Reading
 from core.market.listing import Listing, Listings, Place
 from core.market.portal import Portal
-from core.places.geo import Geo, Point
+from core.places.geo import Geo
 from core.places.travel import Travel
 from core.wishlist.wishlist import Destination, Wish
 from infra.assistant import AssistantUnavailable
@@ -105,7 +105,7 @@ class Learner:
             await sheet.learn("position")
             place: Place = sheet.known["position"]
             destination = self.destinations[name]
-            if place.point is None:
+            if place.point is None or destination.point is None:
                 sheet.known[fact] = None
             else:
                 sheet.known[fact] = await self.travel.trip(place.point, destination.point, destination.mode)
@@ -121,20 +121,26 @@ class Learner:
 
     async def _details(self, sheet: FactSheet) -> bool:
         listing = sheet.listing
+        if listing.detailed:
+            return True
+        opened = await self.open_page(listing)
+        if opened:
+            sheet.known["listing"] = opened
+        return opened is not None
+
+    async def open_page(self, listing: Listing) -> Listing | None:
+        """Read a listing's own page and store it (spends one of the hunt's page openings); None if it can't be."""
         portal = self.portals.get(listing.portal)
-        if listing.detailed or portal is None:
-            return listing.detailed
-        if self.budget.details <= 0:
-            return False
+        if portal is None or self.budget.details <= 0:
+            return None
         self.budget.details -= 1
         try:
             opened = await portal.open(listing.model_copy(deep=True))
         except (Blocked, Broken, Gone):
-            return False
+            return None
         merged, _ = self.listings.save(opened)
-        sheet.known["listing"] = merged
         self.counts["opened"] += 1
-        return True
+        return merged
 
     # --- where it is ---------------------------------------------------------------------------------------------
 
@@ -216,7 +222,7 @@ class PositionBatcher:
         asyncio.ensure_future(self._resolve(batch))
 
     async def _resolve(self, batch: list[tuple[Listing, asyncio.Future]]) -> None:
-        points: list[Point] = [listing.place.point for listing, _ in batch]
+        points = [point for listing, _ in batch if (point := listing.place.point)]
         try:
             nearest = await self.geo.nearest_postcodes(points)
         except Exception:

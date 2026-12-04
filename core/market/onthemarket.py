@@ -51,9 +51,10 @@ class OnTheMarket(Portal):
         price_text = raw.get("price") or ""
         monthly = re.search(r"£([\d,]+)\s*pcm", price_text)
         weekly = re.search(r"£([\d,]+)\s*pw", price_text)
-        if not (monthly or weekly):
+        found = monthly or weekly
+        if not found:
             return None
-        amount = int((monthly or weekly).group(1).replace(",", ""))
+        amount = int(found.group(1).replace(",", ""))
         location = raw.get("location") or {}
         added_label = (raw.get("days-since-added-reduced") or "").lower()
         added = days_ago(0) if "today" in added_label else days_ago(1) if "yesterday" in added_label else None

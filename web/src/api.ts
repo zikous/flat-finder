@@ -78,6 +78,7 @@ export type HuntProgress = {
     current?: { title: string; fact: "listing" | "position" | "details" | "trip" | "wish" } | null;
     budget?: { pages: number; readings: number };
     assistant_problem?: string | null;
+    copies?: number; // listings of homes already being checked, skipped
     matches?: number;
     maybes?: number;
     eta_seconds?: number | null;
@@ -125,6 +126,9 @@ export type Search = {
     changes?: string[];
 };
 
+// Another listing of the same home.
+export type Elsewhere = { key: string; portal: string; url: string; rent_pcm: number | null };
+
 export type Card = {
     key: string;
     portal: string;
@@ -146,6 +150,7 @@ export type Card = {
     removed?: boolean;
     first_seen?: string;
     price_drop?: number;
+    also_on?: Elsewhere[]; // the same home on other portals, or relisted
     search_id?: number;
     search_name?: string;
 };
@@ -321,6 +326,8 @@ export const FACTS: Record<string, string> = {
     details: "Opening the listing for",
     wish: "Reading the ad and photos of",
 };
+
+export const portalName = (portal: string) => PORTALS[portal] ?? portal;
 
 export const PORTALS: Record<string, string> = {
     rightmove: "Rightmove",

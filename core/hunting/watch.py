@@ -84,8 +84,10 @@ class Watcher:
             (search_id, interval, active_start, active_end),
         )
         self.db.commit()
-        self._schedule(self.db.one("SELECT * FROM watches WHERE search_id=?", (search_id,)))
-        return self.get(search_id)
+        watch = self.get(search_id)
+        assert watch is not None
+        self._schedule(watch)
+        return watch
 
     def unwatch(self, search_id: int) -> None:
         self.db.execute("DELETE FROM watches WHERE search_id=?", (search_id,))

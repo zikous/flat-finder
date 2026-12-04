@@ -13,6 +13,7 @@ criterion could still give, used to skip listings that can no longer reach the s
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import date, datetime, timezone
 from typing import Literal
 
@@ -155,7 +156,7 @@ NOT_A_HOME = ("garage", "parking", "storage", "lock-up", "land for", "office")
 class HomeKind(Criterion):
     """The kinds chosen add up: "flat" and "a room" means a flat, or a room in a shared home."""
 
-    def __init__(self, kinds: list[str], rooms: bool):
+    def __init__(self, kinds: Sequence[str], rooms: bool):
         self.id, self.kinds, self.rooms = "kind", kinds, rooms
         homes = " or ".join(kinds) if kinds else ("" if rooms else "A whole home")
         self.label = " or ".join(part for part in (homes, "a room in a shared home" if rooms else "") if part)
@@ -221,8 +222,10 @@ class Near(Criterion):
     def __init__(self, destination: Destination):
         self.destination = destination
         self.id = f"near:{destination.id}"
+        assert destination.point is not None and destination.max_km is not None
+        self.point = destination.point
         self.label = f"Within {destination.max_km:g} km of {destination.label}"
-        self.limit = destination.max_km
+        self.limit: float = destination.max_km
         self.tolerance = destination.tolerance_pct / 100
 
     def judge(self, known: dict) -> Judgement | None:
@@ -231,7 +234,7 @@ class Near(Criterion):
             return None  # not placed yet
         if place.point is None:
             return self.verdict("unknown", 50, "Location unknown", confidence=0)
-        km = place.point.km_to(self.destination.point)
+        km = place.point.km_to(self.point)
         confidence = PRECISION_CONFIDENCE[place.precision]
         where = f"{km:.1f} km from {self.destination.label}"
         if km > self.limit * (1 + self.tolerance):
@@ -250,14 +253,16 @@ class Commute(Criterion):
         self.destination = destination
         self.id = f"commute:{destination.id}"
         mode = {"transit": "by public transport", "cycle": "by bike", "walk": "on foot"}[destination.mode]
+        assert destination.point is not None and destination.max_minutes is not None
+        self.point = destination.point
         self.label = f"{destination.max_minutes} min {mode} to {destination.label}"
-        self.limit = destination.max_minutes
+        self.limit: float = destination.max_minutes
         self.tolerance = destination.tolerance_pct / 100
         self.needs = ("listing", "position", f"trip:{destination.id}")
 
     def _optimistic_minutes(self, point: Point) -> float:
         """A travel time nothing real can beat: used to rule homes out before asking the journey planner."""
-        fastest = Travel.estimate(point, self.destination.point, self.destination.mode)
+        fastest = Travel.estimate(point, self.point, self.destination.mode)
         return fastest.minutes * 0.45
 
     def judge(self, known: dict) -> Judgement | None:
@@ -299,7 +304,7 @@ class InZones(Criterion):
         self.include, self.avoid = include, avoid
         names = [zone.label for zone in include]
         self.label = ("In " + ", ".join(names)) if names else "Outside " + ", ".join(z.label for z in avoid)
-        self.zones = Zones([z.geometry for z in include], [z.geometry for z in avoid])
+        self.zones = Zones([z.geometry for z in include if z.geometry], [z.geometry for z in avoid if z.geometry])
         if not scores:
             self.group = "filters"  # a distance or commute limit already scores the location
 
