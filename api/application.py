@@ -14,6 +14,7 @@ from hunt.jobs import HuntJobs
 from hunt.queue import Jobs
 from hunt.run import Hunter
 from hunt.sources.aya import Aya
+from hunt.sources.ohana import Ohana
 from hunt.sources.onthemarket import OnTheMarket
 from hunt.sources.portal import Portal
 from hunt.sources.rightmove import Rightmove
@@ -54,6 +55,7 @@ class Application:
             StreetEasy(self.http),
             Roomrs(self.http),
             Aya(self.http),
+            Ohana(self.http),
         ]
         searches = Searches(self.db)
         appraisals = Appraisals(self.db)
