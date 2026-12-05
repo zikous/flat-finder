@@ -1,0 +1,177 @@
+/* ---- Top bar ---- */
+.topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: var(--topbar);
+    padding: 0 20px;
+    background: rgb(255 255 255 / 0.85);
+    backdrop-filter: saturate(1.8) blur(12px);
+    border-bottom: 1px solid var(--line);
+}
+.brand {
+    font-size: 1.0625rem;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    color: var(--ink);
+}
+.brand span {
+    color: var(--accent);
+}
+.bell {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 10px;
+    font: 500 0.8125rem var(--font);
+    color: var(--ink-2);
+    background: transparent;
+    border: 0;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+}
+.bell:hover {
+    background: rgb(16 24 40 / 0.05);
+}
+.bell .count {
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    font-size: 0.6875rem;
+    line-height: 18px;
+    color: #fff;
+    background: var(--red);
+    border-radius: 999px;
+}
+.assistant {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+.assistant .light {
+    position: absolute;
+    left: 10px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #12b76a;
+    box-shadow: 0 0 0 3px rgb(18 183 106 / 0.15);
+    pointer-events: none;
+}
+.assistant .light.busy {
+    animation: pulse 1.2s ease-in-out infinite;
+}
+.assistant .light.off {
+    background: var(--red);
+    box-shadow: 0 0 0 3px rgb(214 69 53 / 0.15);
+}
+.assistant select {
+    width: auto;
+    height: 32px;
+    padding-left: 26px;
+    font-weight: 500;
+    font-size: 0.8125rem;
+}
+@keyframes pulse {
+    50% {
+        opacity: 0.35;
+    }
+}
+
+/* ---- Popovers (bits-ui) ---- */
+.popover {
+    z-index: 50;
+    min-width: 240px;
+    max-width: 340px;
+    padding: 14px;
+    display: grid;
+    gap: 10px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-lg);
+    animation: pop 0.16s var(--ease);
+}
+@keyframes pop {
+    from {
+        opacity: 0;
+        transform: translateY(-4px) scale(0.98);
+    }
+}
+.popover.alerts ul {
+    list-style: none;
+    padding: 0;
+    display: grid;
+    gap: 4px;
+    max-height: 360px;
+    overflow: auto;
+}
+.popover.alerts li {
+    display: grid;
+    gap: 2px;
+    padding: 8px;
+    border-radius: var(--radius-sm);
+}
+.popover.alerts li.unread {
+    background: var(--accent-tint);
+}
+.popover.alerts .btn {
+    justify-content: flex-start;
+    height: auto;
+    padding: 0;
+    white-space: normal;
+    text-align: left;
+    background: none;
+    border: 0;
+    box-shadow: none;
+}
+.portal-list {
+    list-style: none;
+    padding: 0;
+    display: grid;
+    gap: 6px;
+}
+.portal-list li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+/* ---- Toasts ---- */
+.toasts {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    z-index: 60;
+    display: grid;
+    gap: 8px;
+    width: min(380px, calc(100vw - 40px));
+}
+.toast {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--accent);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-lg);
+    animation: toast-in 0.25s var(--ease);
+}
+.toast.bad {
+    border-left-color: var(--red);
+}
+.toast span {
+    flex: 1;
+}
+@keyframes toast-in {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+}

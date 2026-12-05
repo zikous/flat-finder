@@ -1,0 +1,424 @@
+/* ---- Map ---- */
+.map-wrap,
+.map {
+    position: absolute;
+    inset: 0;
+}
+.maplibregl-ctrl-group {
+    border-radius: var(--radius-sm) !important;
+    box-shadow: var(--shadow-md) !important;
+}
+.place-marker {
+    padding: 4px 10px;
+    font: 600 0.75rem var(--font);
+    color: #fff;
+    white-space: nowrap;
+    background: var(--accent);
+    border: 2px solid #fff;
+    border-radius: 999px;
+    box-shadow: var(--shadow-md);
+}
+.map-hint {
+    position: absolute;
+    left: 50%;
+    bottom: 40px;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 6px 6px 14px;
+    font-size: 0.8125rem;
+    white-space: nowrap;
+    color: var(--ink-2);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    box-shadow: var(--shadow-md);
+    transform: translateX(-50%);
+}
+.map-hint strong {
+    margin-right: 4px;
+    color: var(--ink);
+}
+.map-hint.avoid {
+    border-color: #f3c4bd;
+}
+.map-hint.avoid strong {
+    color: var(--red-ink);
+}
+.map-legend {
+    position: absolute;
+    left: 12px;
+    bottom: 12px;
+    z-index: 3;
+    display: flex;
+    gap: 12px;
+    padding: 6px 12px;
+    background: rgb(255 255 255 / 0.92);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    box-shadow: var(--shadow-sm);
+}
+.map-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.map-legend i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+}
+
+/* On the map: want or avoid, a search box, draw; then one chip per place or area. */
+.map-overlay {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    right: 60px;
+    z-index: 3;
+    display: grid;
+    gap: 8px;
+    justify-items: start;
+    pointer-events: none;
+}
+.map-overlay > * {
+    pointer-events: auto;
+}
+.map-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: min(560px, 100%);
+    padding: 5px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    box-shadow: var(--shadow-md);
+    transition: box-shadow 0.2s;
+}
+.map-bar.needed {
+    box-shadow:
+        var(--shadow-md),
+        0 0 0 2px rgb(214 69 53 / 0.35);
+}
+.map-bar .place-picker {
+    flex: 1;
+}
+.map-bar-icon {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin-left: 8px;
+    fill: none;
+    stroke: var(--muted);
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+.map-bar .place-picker input {
+    border-color: transparent;
+    box-shadow: none;
+}
+.map-bar .place-picker input {
+    border-color: transparent;
+    box-shadow: none;
+}
+/* In a green area's editor: the parts of it to leave out. */
+.leave-out {
+    display: grid;
+    gap: 8px;
+    margin: 2px -14px -14px;
+    padding: 12px 14px 14px;
+    background: var(--surface-2);
+    border-top: 1px solid var(--line);
+    border-radius: 0 0 var(--radius) var(--radius);
+}
+.leave-out h4 {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+.leave-out-list {
+    display: grid;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.leave-out-list li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.8125rem;
+}
+.leave-out-list .chip-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.leave-out-add {
+    display: flex;
+    gap: 6px;
+}
+.leave-out-add .place-picker {
+    flex: 1;
+    min-width: 0;
+}
+.map-bar .place-picker input {
+    height: 32px;
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+}
+.map-bar .place-picker input:focus {
+    background: var(--surface-2);
+}
+.map-bar .btn.tool {
+    width: 34px;
+    padding: 0;
+    justify-content: center;
+}
+.map-bar .btn.tool svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linejoin: round;
+}
+.map-bar .btn.tool circle {
+    fill: var(--surface);
+}
+.map-bar .btn {
+    height: 32px;
+}
+.map-chips {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    max-width: 100%;
+    max-height: 46vh;
+    padding: 2px 2px 6px;
+    overflow-y: auto;
+}
+/* One wanted place or area: its chip, a quick button to leave a part of it out, and the parts left out below. */
+.chip-group {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+}
+.chip-pill {
+    display: inline-flex;
+    align-items: center;
+    height: 32px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    box-shadow: var(--shadow-sm);
+}
+.chip-pill.want {
+    background: #f3fbf7;
+    border-color: #cbe9da;
+}
+.chip-pill.avoid {
+    background: #fff6f5;
+    border-color: #f6d2cd;
+}
+.chip-pill:hover,
+.chip-pill:has([data-state="open"]) {
+    border-color: var(--line-2);
+    box-shadow: var(--shadow-md);
+}
+.map-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 100%;
+    padding: 0 10px 0 12px;
+    font: 500 0.8125rem var(--font);
+    color: var(--ink);
+}
+.chip-action {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 100%;
+    padding: 0;
+    color: var(--muted);
+    background: transparent;
+    border: 0;
+    border-left: 1px solid #cbe9da;
+    cursor: pointer;
+}
+.chip-pill.avoid .chip-action {
+    border-left-color: #f6d2cd;
+}
+.chip-action:last-child {
+    border-radius: 0 999px 999px 0;
+}
+.chip-action:hover,
+.chip-action[data-state="open"] {
+    color: var(--ink);
+    background: rgb(0 0 0 / 0.05);
+}
+.chip-action.danger:hover {
+    color: #b42318;
+    background: #fdeceb;
+}
+.chip-action svg {
+    width: 17px;
+    height: 17px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.part-chip {
+    display: inline-flex;
+    align-items: center;
+    height: 28px;
+    margin-left: 16px;
+    padding: 0 4px 0 11px;
+    font: 500 0.8125rem var(--font);
+    color: #b42318;
+    background: #fff6f5;
+    border: 1px solid #f6d2cd;
+    border-radius: 999px;
+    box-shadow: var(--shadow-sm);
+}
+.part-remove {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    margin-left: 2px;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+}
+.part-remove:hover {
+    background: #fbdcd8;
+}
+.part-remove svg {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+}
+.chip-editor > .btn {
+    justify-self: start;
+}
+.chip-sub {
+    font-weight: 400;
+    color: var(--muted);
+}
+.chip-sub::before {
+    content: "· ";
+}
+
+/* Place suggestions sit on the page itself, under the box, so nothing scrolling can cut them off. */
+.place-picker {
+    position: relative;
+    min-width: 0;
+}
+.suggestions {
+    position: fixed;
+    z-index: 70;
+    max-height: 320px;
+    margin: 0;
+    padding: 4px;
+    overflow: auto;
+    list-style: none;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-lg);
+}
+.suggestions button {
+    display: grid;
+    width: 100%;
+    padding: 8px 10px;
+    font: inherit;
+    text-align: left;
+    background: none;
+    border: 0;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+}
+.suggestions button:hover {
+    background: var(--surface-2);
+}
+.suggestions strong {
+    font-weight: 500;
+}
+
+/* The chip editor. */
+.chip-editor {
+    width: 300px;
+    gap: 12px;
+}
+.editor-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.editor-head h3 {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.editor-head .icon-btn {
+    margin: -6px -6px -6px 0;
+}
+.tabs-mini {
+    display: flex;
+}
+.tabs-mini button {
+    flex: 1;
+    height: 28px;
+    padding: 0 6px;
+    font-size: 0.75rem;
+}
+.editor-fields {
+    display: grid;
+    grid-template-columns: 52px 1fr;
+    align-items: center;
+    gap: 8px 10px;
+}
+.editor-fields label {
+    font-size: 0.8125rem;
+    color: var(--muted);
+}
+.with-unit {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--muted);
+}
+.editor-note {
+    padding: 8px 0;
+    font-size: 0.8125rem;
+    color: var(--muted);
+}
+.editor-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+}
+.editor-actions .btn {
+    height: 32px;
+}

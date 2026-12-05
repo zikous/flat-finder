@@ -11,14 +11,14 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from api.routes import agent_tools, router
-from core.finder import Finder
-from core.wishlist.search import NotFound
-from infra.assistant import AssistantUnavailable
+from application import Application
+from assistants.provider import AssistantUnavailable
+from searches.saved import NotFound
+from server import agent_tools, router
 
 HOST = os.environ.get("FLAT_FINDER_HOST", "127.0.0.1")
 PORT = int(os.environ.get("FLAT_FINDER_PORT", "8765"))
-WEB_DIR = Path(__file__).resolve().parent / "web" / "dist"  # what `npm run build` makes
+UI_DIST = Path(__file__).resolve().parent / "ui" / "dist"  # what `npm run build` makes
 DATA_DIR = Path(os.environ.get("FLAT_FINDER_DATA", Path.home() / ".flat-finder"))  # database, cache, photos
 OUR_HOSTS = {"localhost", "127.0.0.1", "::1"}  # the only names this server answers to
 # Websites allowed to make changes through the browser: this server, and the web app's dev server.
@@ -30,16 +30,16 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(messag
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Start the engine (jobs, watches, the database writer) with the server, and stop it with the server."""
-    finder = Finder(DATA_DIR)
-    app.state.finder = finder
-    await finder.start()
-    if not WEB_DIR.exists():
-        logging.warning("The web app is not built yet: run `npm run build` inside web/")
+    services = Application(DATA_DIR)
+    app.state.services = services
+    await services.start()
+    if not UI_DIST.exists():
+        logging.warning("The web app is not built yet: run `npm run build` inside ui/")
     try:
         async with agents.lifespan(agents):
             yield
     finally:
-        await finder.stop()
+        await services.stop()
 
 
 app = FastAPI(
@@ -51,8 +51,8 @@ app = FastAPI(
 app.include_router(router)
 agents = agent_tools(app)
 app.mount("/mcp", agents)  # MCP for AI agents: the routes tagged "agent", as tools
-if WEB_DIR.exists():
-    app.mount("/", StaticFiles(directory=WEB_DIR, html=True))  # the web app; last, so it hides none of the above
+if UI_DIST.exists():
+    app.mount("/", StaticFiles(directory=UI_DIST, html=True))  # the web app; last, so it hides none of the above
 
 
 # This server only talks to this computer: refuse requests for another host, and writes from other websites.

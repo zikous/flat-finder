@@ -1,0 +1,25 @@
+/* ---- Small screens: the panel goes under the map ---- */
+@media (max-width: 900px) {
+    .search-page {
+        height: auto;
+    }
+    .workspace {
+        grid-template-columns: 1fr;
+    }
+    .map-panel {
+        height: 56vh;
+    }
+    .search-head {
+        flex-wrap: wrap;
+        padding: 10px 16px;
+    }
+    .criteria {
+        grid-template-rows: none;
+    }
+    .home {
+        padding-top: 40px;
+    }
+    .hero h1 {
+        font-size: 1.9rem;
+    }
+}

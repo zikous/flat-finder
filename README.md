@@ -1,95 +1,53 @@
-# flat finder
+# Flat Finder
 
-A little vibecoded app I made because hunting for a rental means checking the same few sites over and over.
+Flat Finder searches UK rentals across Rightmove, OnTheMarket, and SpareRoom. Describe a home in plain English or set up a search on the map. Each result shows how it fits your budget, commute, and preferences. When multiple portals advertise the same home, the result links to the other listings.
 
-You tell it what you want in plain English, like *"up to £2,000, 1 bed, 30 min by public transport to King's
-Cross, balcony would be nice"*. It searches Rightmove, OnTheMarket and SpareRoom in one go, then checks every
-home for you: is it in budget, how long is the commute really, and do the photos actually show a balcony.
-You get one list of matches on a map, wherever they were listed.
+## Run locally
 
-It runs on your own computer, needs no API keys, and only uses free, open services.
-
-## How it works
-
-```
-   "1 bed, under £2k, 30 min to King's Cross, balcony"
-                          │
-                          ▼
-              ┌───────────────────────┐
-              │  Understand the ask   │  AI turns it into a search you can tweak on the map
-              └───────────────────────┘
-                          │
-                          ▼
-              ┌───────────────────────┐
-              │  Work out where       │  find the places, draw the areas you can reach
-              └───────────────────────┘  in 30 min, turn them into postcodes
-                          │
-                          ▼
-              ┌───────────────────────┐
-              │  Search the sites     │  Rightmove · OnTheMarket · SpareRoom
-              └───────────────────────┘
-                          │
-                          ▼
-              ┌───────────────────────┐
-              │  Check every home     │  1. rent, bedrooms, location   (instant)
-              │                       │  2. real journey time          (a few seconds)
-              │                       │  3. AI reads the ad and photos (slow)
-              └───────────────────────┘
-                          │
-                          ▼
-              Matches  ·  Maybe  ·  Refused
-```
-
-Homes go through the checks cheapest first and drop out as soon as one rules them out. A flat that's £400 over
-budget is gone instantly, so the slow AI step is only spent on homes worth a proper look. Every refused home
-still tells you why.
-
-## What it talks to
-
-All free, no sign-up, no keys.
-
-| What for | Service |
-| --- | --- |
-| Listings | [Rightmove](https://www.rightmove.co.uk), [OnTheMarket](https://www.onthemarket.com), [SpareRoom](https://www.spareroom.co.uk) (their public pages) |
-| Travel times, and "where can I get to in 30 min" areas | [Transitous](https://transitous.org) (open public transport routing, also does walking and cycling) |
-| Postcodes, and which postcode areas to search | [postcodes.io](https://postcodes.io) |
-| Finding a place as you type | [Photon](https://photon.komoot.io) (OpenStreetMap) |
-| Outlines of neighbourhoods ("all of Shoreditch") | [Nominatim](https://nominatim.openstreetmap.org), with [ONS ward boundaries](https://geoportal.statistics.gov.uk) as a fallback |
-| The map | [OpenFreeMap](https://openfreemap.org) tiles, drawn with MapLibre |
-| The AI part | the [Claude Code](https://claude.com/claude-code) or Codex CLI you already have on your machine |
-
-The AI is used twice: once to turn your request into a search, and once per promising home to read the
-description and look at the photos (things like "balcony", "lots of light", "not ground floor").
-
-## Running it
-
-You need [uv](https://docs.astral.sh/uv/), Node, and Claude Code or Codex installed and logged in.
+Install [uv](https://docs.astral.sh/uv/) and Node.js (20.19+ on the 20.x line, or 22.12+). From the repository root, build the Svelte UI and start the Python server.
 
 ```sh
-cd web && npm install && npm run build && cd ..
+npm ci --prefix ui
+npm run build --prefix ui
 uv run python main.py
 ```
 
-Then open http://localhost:8765.
+Open [Flat Finder](http://localhost:8765). Listing searches and map lookups use keyless services. For natural-language briefs and AI checks of descriptions and photos, install and sign in to Claude Code or Codex, then select it in the top bar. You can also choose **Set it up myself** and enter your criteria directly.
 
-- Type what you're after and hit **Search**, or **Set it up myself**.
-- Check the search on the map: add places you need to be near, draw areas, mark areas to avoid.
-- Hit **Find homes**. You can stop it any time.
-- Hit **Watch** to have it check again every so often and tell you about new homes and price drops.
-- Pick Claude or Codex in the top right.
+1. Set a monthly budget and add destinations or draw areas on the map. You can exclude parts of an area.
+2. Select **Find homes**. Open a result to see its verdict, supporting evidence, source links, and recorded price changes.
+3. Enable **Watch** to repeat the search. The first run establishes a baseline for alerts about new matches and price drops.
 
-Everything is saved in `~/.flat-finder`.
+For UI development, run the Python server and `npm run dev --prefix ui` in separate terminals. Vite proxies API and MCP requests to the local server on port 8765. The same application exposes [HTTP API documentation](http://localhost:8765/docs) and an [MCP endpoint](http://localhost:8765/mcp).
 
-It also exposes an MCP server at `http://localhost:8765/mcp`, so Claude Code or Codex can run searches for you.
+## How a hunt runs
 
-## Under the hood
+| Code                       | Responsibility                                                                                                                                              |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [searches/](searches/)     | Turn a brief or form answers into a saved wishlist.                                                                                                         |
+| [places/](places/)         | Locate addresses and stations, resolve area boundaries, and calculate reachable areas and journeys.                                                         |
+| [jobs/](jobs/)             | Store queued work in SQLite, dispatch hunts and single-listing checks, and schedule watches. Interrupted jobs are queued again on startup.                  |
+| [hunt/](hunt/)             | Choose postcode districts and stream pages from the [portal adapters](hunt/sources/) while appraisal runs.                                                  |
+| [homes/](homes/)           | Store portal sightings and rent history, prepare listing photos, and identify duplicates.                                                                   |
+| [ranking/](ranking/)       | Apply criteria and prioritize candidates by the best score they can still reach. Cheap checks can rule out a home before a journey lookup or photo reading. |
+| [assistants/](assistants/) | Send structured requests to Claude Code or Codex and validate their responses.                                                                              |
 
-Python (FastAPI, SQLite) for the backend, Svelte for the web app. Jobs survive restarts, so a hunt that was
-running when you closed it picks up where it left off.
+[application.py](application.py) connects these components. [main.py](main.py) starts them and serves the built [UI](ui/). [server.py](server.py) defines the HTTP routes and exposes selected routes as MCP tools.
 
-## Heads up
+## Sources and coverage
 
-- It reads public listing pages, so if a site changes its layout, that site might stop working until I fix it.
-- SpareRoom currently puts a captcha in front of searches, so rooms are hit and miss. The app tells you when
-  a site blocks it.
-- Personal project, so expect rough edges.
+- Listings come from the public pages of [Rightmove](https://www.rightmove.co.uk), [OnTheMarket](https://www.onthemarket.com), and [SpareRoom](https://www.spareroom.co.uk). Coverage depends on what each portal returns. The hunt reports blocked requests and source errors.
+- Place suggestions use [Photon](https://photon.komoot.io). Postcode lookups use [postcodes.io](https://postcodes.io). Named boundaries use [Nominatim](https://nominatim.openstreetmap.org), with [ONS ward boundaries](https://geoportal.statistics.gov.uk) as a fallback.
+- Transit and cycling routes use [Transitous](https://transitous.org). Walking times are estimated, as are journeys for which the planner has no route. The map uses [OpenFreeMap](https://openfreemap.org) tiles.
+
+## Local data
+
+The default data directory is `~/.flat-finder/`. Set `FLAT_FINDER_DATA` to use another directory.
+
+| Path inside the data directory | Contents                                                                                            |
+| ------------------------------ | --------------------------------------------------------------------------------------------------- |
+| `finder.db`                    | Saved searches, listings, price history, appraisals, feedback, jobs, watches, alerts, and settings. |
+| `http-cache/`                  | Cached HTTP responses. The app fetches them again as needed.                                        |
+| `photos/`                      | Resized listing images for assistant requests. The browser uses the portal image URLs.              |
+
+To clear downloaded content, stop the server and clear `http-cache/` and `photos/`. Keep `finder.db` and its SQLite sidecar files together to preserve your saved work.

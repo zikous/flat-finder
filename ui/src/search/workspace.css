@@ -1,0 +1,124 @@
+/* ---- Search page: a header, then the map and one panel, always in the same places ---- */
+.search-page {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    height: calc(100vh - var(--topbar));
+}
+.search-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 60px;
+    padding: 0 20px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+}
+.title-button {
+    max-width: 32vw;
+    padding: 4px 8px;
+    margin-left: -4px;
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    border-radius: var(--radius-sm);
+    cursor: text;
+}
+.title-button:hover {
+    background: rgb(16 24 40 / 0.04);
+}
+.title-button h1 {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.rename input {
+    width: 280px;
+    font-weight: 600;
+}
+.mode-switch {
+    margin-left: 8px;
+}
+.mode-switch button {
+    padding: 0 14px;
+}
+.save-state {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    min-width: 64px;
+    color: var(--faint);
+}
+.save-state.on {
+    color: var(--muted);
+}
+.hunt-bar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+.hunt-bar .btn.primary,
+.hunt-bar .btn.stop {
+    width: 150px; /* the same in every state, so the buttons beside it never shift */
+    margin-left: 6px;
+}
+/* While a hunt runs the button is its progress bar: a tint fills it as homes are checked. */
+.hunt-progress {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+}
+.hunt-progress::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: -1;
+    width: calc(var(--share, 0) * 100%);
+    background: var(--red-tint);
+    transition: width 0.5s var(--ease);
+}
+.hunt-progress.sweeping::before {
+    width: 40%;
+    animation: sweep 1.6s ease-in-out infinite;
+}
+.btn.primary.hunt-progress::before {
+    background: rgb(255 255 255 / 0.25);
+}
+@keyframes sweep {
+    from {
+        transform: translateX(-100%);
+    }
+    to {
+        transform: translateX(250%);
+    }
+}
+.workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--panel);
+    gap: 16px;
+    min-height: 0;
+    padding: 16px;
+}
+.map-panel {
+    position: relative;
+    min-height: 0;
+    overflow: hidden;
+    background: #eef0f3;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
+}
+.side-panel {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+.panel-view {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+}
