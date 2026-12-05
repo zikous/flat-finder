@@ -5,9 +5,9 @@ from __future__ import annotations
 import json
 from typing import Literal
 
-from database import Database, now
 from homes.listings import Listing
 from ranking.verdict import Appraisal
+from shared.database import Database, now
 
 Sort = Literal["score", "price", "newest"]
 

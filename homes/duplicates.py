@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from database import Database, now
 from homes.listings import Listing
 from homes.similarity import Comparison, Signature, compare
+from shared.database import Database, now
 
 SAME_HOME = 0.90  # at or above this score two listings are the same home
 CELL_DEGREES = 0.006  # about 650 m: the grid candidates are looked up in

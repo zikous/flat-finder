@@ -11,10 +11,10 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from application import Application
 from assistants.provider import AssistantUnavailable
 from searches.saved import NotFound
-from server import agent_tools, router
+from shared.routes import agent_tools, router
+from shared.services import Application
 
 HOST = os.environ.get("FLAT_FINDER_HOST", "127.0.0.1")
 PORT = int(os.environ.get("FLAT_FINDER_PORT", "8765"))

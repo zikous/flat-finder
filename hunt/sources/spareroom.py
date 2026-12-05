@@ -9,7 +9,6 @@ from collections.abc import AsyncIterator
 from bs4 import BeautifulSoup
 
 from homes.listings import Listing, Photo, Place
-from http_client import Blocked
 from hunt.sources.portal import (
     PAGES_PER_AREA,
     Page,
@@ -21,6 +20,7 @@ from hunt.sources.portal import (
     monthly_rent,
 )
 from places.geometry import Point
+from shared.http_client import Blocked
 
 BASE = "https://www.spareroom.co.uk"
 CAPTCHA = "captcha: true"  # in the page's settings when results are held back behind a captcha

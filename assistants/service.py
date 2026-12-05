@@ -11,9 +11,9 @@ from pydantic import BaseModel, ValidationError
 from assistants.claude import Claude
 from assistants.codex import Codex
 from assistants.provider import AssistantUnavailable, Tool
-from database import Database
-from events import EventBus
-from limits import Limits
+from shared.database import Database
+from shared.events import EventBus
+from shared.limits import Limits
 
 T = TypeVar("T", bound=BaseModel)
 RETRY_PAUSES = (2, 6, 0)  # seconds to wait after a failed attempt; three attempts in all

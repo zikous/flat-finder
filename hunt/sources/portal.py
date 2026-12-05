@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, timezone
 from pydantic import BaseModel
 
 from homes.listings import Furnishing, Listing
-from http_client import Broken, SmartClient
+from shared.http_client import Broken, SmartClient
 
 PAGES_PER_AREA = int(os.environ.get("FLAT_FINDER_PAGES_PER_AREA", "2"))
 SEARCH_PAGE_CACHE_SECONDS = 10 * 60

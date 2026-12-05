@@ -18,9 +18,9 @@ from shapely.geometry import shape
 from shapely.ops import unary_union
 from shapely.prepared import prep
 
-from database import Database, now
-from http_client import Blocked, Broken, Gone, SmartClient
 from places.geometry import Point, Precision
+from shared.database import Database, now
+from shared.http_client import Blocked, Broken, Gone, SmartClient
 
 POSTCODES = "https://api.postcodes.io"
 PHOTON = "https://photon.komoot.io/api/"

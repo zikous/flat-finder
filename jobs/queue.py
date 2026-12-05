@@ -16,8 +16,8 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from database import Database, now
-from events import EventBus
+from shared.database import Database, now
+from shared.events import EventBus
 
 log = logging.getLogger(__name__)
 

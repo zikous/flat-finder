@@ -17,7 +17,7 @@ import imagehash
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from homes.listings import Listing, Photo
-from http_client import Blocked, Broken, Gone, SmartClient
+from shared.http_client import Blocked, Broken, Gone, SmartClient
 
 MAX_PHOTOS = int(os.environ.get("FLAT_FINDER_MAX_PHOTOS", "20"))  # per listing; 0 turns photo reading off
 LONGEST_SIDE = 1024

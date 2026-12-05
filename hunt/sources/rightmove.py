@@ -12,7 +12,6 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 from homes.listings import MIN_SQFT, Listing, Photo, Place
-from http_client import Broken
 from hunt.sources.portal import (
     PAGES_PER_AREA,
     Page,
@@ -25,6 +24,7 @@ from hunt.sources.portal import (
     uk_date,
 )
 from places.geometry import Point
+from shared.http_client import Broken
 
 BASE = "https://www.rightmove.co.uk"
 MEDIA = "https://media.rightmove.co.uk/"

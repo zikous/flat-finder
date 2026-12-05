@@ -10,7 +10,7 @@ from hishel import AsyncSqliteStorage
 from hishel.httpx import AsyncCacheTransport
 from tenacity import AsyncRetrying, retry_if_exception, stop_after_attempt, wait_exponential_jitter
 
-from limits import Limits
+from shared.limits import Limits
 
 BROWSER_HEADERS = {
     "User-Agent": (

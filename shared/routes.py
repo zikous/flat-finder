@@ -16,8 +16,8 @@ from fastmcp.server.providers.openapi import MCPType, RouteMap
 from pydantic import BaseModel, Field
 from sse_starlette import EventSourceResponse
 
-from application import Application
 from searches.wishlist import Wishlist
+from shared.services import Application
 
 # Every route is `async`: they all run on the event loop, the one thread the database connection is used from.
 router = APIRouter(prefix="/api")

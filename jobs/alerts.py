@@ -1,7 +1,7 @@
 """Store listing notifications and publish changes to subscribers."""
 
-from database import Database, now
-from events import EventBus
+from shared.database import Database, now
+from shared.events import EventBus
 
 
 class Alerts:
