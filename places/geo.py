@@ -18,9 +18,9 @@ from shapely.geometry import shape
 from shapely.ops import unary_union
 from shapely.prepared import prep
 
+from fetching.client import Blocked, Broken, Gone, Limit, SmartClient
 from places.geometry import Point, Precision
-from utils.database import Database, now
-from utils.http_client import Blocked, Broken, Gone, Limit, SmartClient
+from storage.database import Database, now
 
 POSTCODES = "https://api.postcodes.io"
 POSTCODES_LIMIT = Limit("postcodes", 20, 1, 6)

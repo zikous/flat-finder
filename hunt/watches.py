@@ -14,7 +14,7 @@ from apscheduler.triggers.interval import IntervalTrigger
 from hunt.alerts import Alerts
 from hunt.queue import Job, Jobs
 from searches.saved import Searches
-from utils.database import Database, now
+from storage.database import Database, now
 
 MIN_INTERVAL_MINUTES = 15
 

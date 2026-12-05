@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from assistants.service import Assistant
+from fetching.client import SmartClient
 from homes.duplicates import Duplicates
 from homes.gallery import Gallery
 from homes.listings import Listings
@@ -17,6 +18,7 @@ from hunt.sources.portal import Portal
 from hunt.sources.rightmove import Rightmove
 from hunt.sources.spareroom import SpareRoom
 from hunt.watches import Watcher
+from live.events import EventBus
 from places.geo import Geo
 from places.travel import Travel
 from places.wishlist import WishlistLocations
@@ -27,9 +29,7 @@ from searches.brief import Interview
 from searches.editor import SearchEditor
 from searches.overview import SearchOverview
 from searches.saved import Searches
-from utils.database import Database
-from utils.events import EventBus
-from utils.http_client import SmartClient
+from storage.database import Database
 
 
 class Application:

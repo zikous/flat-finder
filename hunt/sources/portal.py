@@ -17,8 +17,8 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel
 
+from fetching.client import Broken, Limit, SmartClient
 from homes.listings import Furnishing, Listing
-from utils.http_client import Broken, Limit, SmartClient
 
 PAGES_PER_AREA = int(os.environ.get("FLAT_FINDER_PAGES_PER_AREA", "2"))
 SEARCH_PAGE_CACHE_SECONDS = 10 * 60
