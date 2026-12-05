@@ -65,6 +65,7 @@ The listing sites and map services work without API keys.
 | What for | Service |
 | --- | --- |
 | Listings | [Rightmove](https://www.rightmove.co.uk), [OnTheMarket](https://www.onthemarket.com), [SpareRoom](https://www.spareroom.co.uk) (their public pages) |
+| New York listings | [StreetEasy](https://streeteasy.com) (whole homes, its public pages) |
 | Travel times, and "where can I get to in 30 min" areas | [Transitous](https://transitous.org) (public transport and cycling routes; walking times are estimated) |
 | Postcodes, and which postcode areas to search | [postcodes.io](https://postcodes.io) |
 | Finding a place as you type | [Photon](https://photon.komoot.io) (OpenStreetMap) |
@@ -86,7 +87,8 @@ Then open http://localhost:8765.
 
 Each search is in one city: **London** (the default) or **New York**. Pick it in the search's criteria, or just
 say where you want to live and it is picked for you. Places, areas and money (£ or $) follow the city. The New York
-listing sites are being added one by one, so a New York search finds places and travel times but no homes yet.
+listing sites are being added one by one; StreetEasy is the first. New York has no postcode districts, so a New York
+search goes neighbourhood by neighbourhood (East Village, Williamsburg, Astoria...), picked from your places and areas.
 
 - Type what you're after and hit **Search**, or **Set it up myself**.
 - Check the search on the map: add places you need to be near, draw areas, mark areas to avoid.
@@ -107,4 +109,6 @@ resumes when you reopen the app.
 - It reads public listing pages, so if a site changes its layout, that site might stop working until I fix it.
 - SpareRoom sometimes puts a captcha in front of searches, so rooms are hit and miss. The app tells you when
   a site blocks it.
+- StreetEasy guards its pages against bots and may show a "Press & Hold" check instead; the app then reports
+  StreetEasy as blocked rather than getting round it.
 - Personal project, so expect rough edges.

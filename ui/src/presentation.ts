@@ -10,7 +10,9 @@ export const money = (amount: number | null | undefined, city: City = "london") 
     amount == null ? "—" : `${CITIES[city].currency}${Math.round(amount).toLocaleString("en-GB")}`;
 
 // Which city each portal lists homes in, so a price is shown in its own currency.
-const PORTAL_CITY: Record<string, City> = {};
+const PORTAL_CITY: Record<string, City> = {
+    streeteasy: "nyc",
+};
 export const portalCity = (portal: string): City => PORTAL_CITY[portal] ?? "london";
 
 export const VERDICTS: Record<Verdict, string> = { match: "Match", maybe: "Maybe", reject: "Refused" };
@@ -37,4 +39,5 @@ export const PORTALS: Record<string, string> = {
     rightmove: "Rightmove",
     onthemarket: "OnTheMarket",
     spareroom: "SpareRoom",
+    streeteasy: "StreetEasy",
 };

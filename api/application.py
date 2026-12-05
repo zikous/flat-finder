@@ -17,6 +17,7 @@ from hunt.sources.onthemarket import OnTheMarket
 from hunt.sources.portal import Portal
 from hunt.sources.rightmove import Rightmove
 from hunt.sources.spareroom import SpareRoom
+from hunt.sources.streeteasy import StreetEasy
 from hunt.watches import Watcher
 from live.events import EventBus
 from places.geo import Geo
@@ -44,7 +45,12 @@ class Application:
         listings = Listings(self.db)
         self.duplicates = Duplicates(self.db)
         listings.observe(self.duplicates.observe)
-        portals: list[Portal] = [Rightmove(self.http), OnTheMarket(self.http), SpareRoom(self.http)]
+        portals: list[Portal] = [
+            Rightmove(self.http),
+            OnTheMarket(self.http),
+            SpareRoom(self.http),
+            StreetEasy(self.http),
+        ]
         searches = Searches(self.db)
         appraisals = Appraisals(self.db)
         reader = Reader(self.assistant, Gallery(self.http, data / "photos"))
