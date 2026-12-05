@@ -1,7 +1,9 @@
 <script lang="ts">
     // The homes found, beside the map: which verdicts to show (any mix), saved only, a sort, the cards, and one
     // home opened in place.
-    import type { Card, Verdict } from "../connection/types";
+    import { api } from "../connection/api";
+    import type { Card, NearMiss, Verdict } from "../connection/types";
+    import NearMisses from "./NearMisses.svelte";
     import ListingDrawer from "./ListingDrawer.svelte";
     import ResultCard from "./ResultCard.svelte";
 
@@ -18,6 +20,7 @@
         onOpen,
         onClose,
         onFeedback,
+        onRaise,
         toast,
     }: {
         searchId: number;
@@ -32,6 +35,7 @@
         onOpen: (key: string) => void;
         onClose: () => void;
         onFeedback: (key: string, state: "saved" | "dismissed" | "none") => Promise<void>;
+        onRaise: (miss: NearMiss, by: number) => void;
         toast: (text: string, kind?: "info" | "good" | "bad") => void;
     } = $props();
 
@@ -52,6 +56,16 @@
             ? [...list.children].find((el) => (el as HTMLElement).dataset.key === lastOpened)
             : null;
         (card as HTMLElement | undefined)?.scrollIntoView({ block: "nearest" });
+    });
+
+    // What a small raise of one limit would let through, once a hunt has finished.
+    let misses = $state<NearMiss[]>([]);
+    $effect(() => {
+        counts.reject;
+        if (hunting) return;
+        api.nearMisses(searchId)
+            .then((found) => (misses = found))
+            .catch(() => (misses = []));
     });
 
     const FILTERS: [Verdict, string][] = [
@@ -89,6 +103,9 @@
                     </button>
                 {/each}
             </div>
+            {#if verdicts.includes("reject") && misses.length}
+                <NearMisses {misses} {onRaise} />
+            {/if}
             <div class="homes-sub">
                 <span class="muted small">{cards.length} home{cards.length === 1 ? "" : "s"}</span>
                 <span class="spacer"></span>

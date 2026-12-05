@@ -13,6 +13,7 @@ criterion could still give, used to skip listings that can no longer reach the s
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from datetime import date, datetime, timezone
 from typing import Literal
@@ -56,6 +57,7 @@ class Judgement(BaseModel):
     evidence: str = ""
     photo: int | None = None
     hard: bool = False
+    raise_by: float | None = None  # a failed limit: how much more it would take for this home to stop failing
 
 
 class Criterion:
@@ -89,6 +91,12 @@ class Criterion:
         )
 
 
+def _raise_to_fit(value: float, limit: float, tolerance: float, places: int = 0) -> float:
+    """How much to raise `limit` so that `value` is no longer over it, counting the tolerance (rounded up)."""
+    step = 10**-places
+    return round(math.ceil((value / (1 + tolerance) - limit) / step) * step, places)
+
+
 class Budget(Criterion):
     group = "price"
 
@@ -104,7 +112,12 @@ class Budget(Criterion):
             return self.verdict("fail", 0, f"£{rent:,} is under your £{self.low:,} minimum")
         limit = self.high * (1 + self.tolerance)
         if rent > limit:
-            return self.verdict("fail", 0, f"£{rent:,} is over your £{self.high:,} budget")
+            return self.verdict(
+                "fail",
+                0,
+                f"£{rent:,} is over your £{self.high:,} budget",
+                raise_by=_raise_to_fit(rent, self.high, self.tolerance),
+            )
         ratio = rent / self.high
         if ratio <= 0.75:
             value = 100
@@ -232,7 +245,12 @@ class Near(Criterion):
         confidence = PRECISION_CONFIDENCE[place.precision]
         where = f"{km:.1f} km from {self.destination.label}"
         if km > self.limit * (1 + self.tolerance):
-            return self.verdict("fail", 0, f"{where}, over your {self.limit:g} km limit")
+            return self.verdict(
+                "fail",
+                0,
+                f"{where}, over your {self.limit:g} km limit",
+                raise_by=_raise_to_fit(km, self.limit, self.tolerance, places=1),
+            )
         value = 100 if km <= self.limit / 2 else max(0, 100 - (km - self.limit / 2) / (self.limit / 2) * 50)
         outcome = "stretch" if km > self.limit else "pass"
         return self.verdict(
@@ -273,7 +291,12 @@ class Commute(Criterion):
         if trip.estimated:
             where += ", estimated"
         if minutes > self.limit * (1 + self.tolerance):
-            return self.verdict("fail", 0, f"{where}, over your {self.limit} min")
+            return self.verdict(
+                "fail",
+                0,
+                f"{where}, over your {self.limit} min",
+                raise_by=_raise_to_fit(minutes, self.limit, self.tolerance),
+            )
         half = self.limit / 2
         value = 100 if minutes <= half else max(0, 100 - (minutes - half) / half * 50)
         confidence = min(PRECISION_CONFIDENCE[place.precision] + 0.2, 1) * (0.6 if trip.estimated else 1)

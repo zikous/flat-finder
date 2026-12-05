@@ -591,3 +591,25 @@
     padding: 0;
     font-size: 0.875rem;
 }
+
+/* Refused homes that missed on one limit: raise it a step and look again. */
+.near-misses {
+    display: grid;
+    gap: 6px;
+}
+.near-miss {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 10px;
+    padding: 6px 8px;
+    background: var(--surface-2, var(--surface));
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm, 8px);
+}
+.near-miss .steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}

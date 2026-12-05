@@ -127,6 +127,14 @@ export type Search = {
 // Another listing of the same home.
 export type Elsewhere = { key: string; portal: string; url: string; rent_pcm: number | null };
 
+// A limit that refused homes by a small margin: how many each raise of it would let through.
+export type NearMiss = {
+    criterion: string; // "budget", "commute:<place id>" or "near:<place id>"
+    label: string;
+    unit: "£" | "min" | "km";
+    steps: { raise_by: number; homes: number }[];
+};
+
 export type Card = {
     key: string;
     portal: string;

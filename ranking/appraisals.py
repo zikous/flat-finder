@@ -9,6 +9,8 @@ from engine.database import Database, now
 from homes.listings import Listing
 from ranking.verdict import Appraisal
 
+# How much a limit can be raised in one click, per kind of limit: its unit, then the steps on offer.
+RAISE_STEPS = {"budget": ("£", (50, 100, 200)), "commute": ("min", (5, 10, 15)), "near": ("km", (0.5, 1, 2))}
 Sort = Literal["score", "price", "newest"]
 
 
@@ -83,6 +85,43 @@ class Appraisals:
         counts = {"match": 0, "maybe": 0, "reject": 0}
         counts.update({row["verdict"]: row["n"] for row in rows})
         return counts
+
+    def near_misses(self, search_id: int) -> list[dict]:
+        """Refused homes that failed one limit only, as far as they were checked, grouped by that limit: how many
+        would stop failing it for each small raise (cheaper to learn than hunting again with a guess)."""
+        rows = self.db.all(
+            f"""SELECT a.data FROM appraisals a
+               LEFT JOIN feedback f ON f.search_id=a.search_id AND f.listing_key=a.listing_key
+               WHERE a.search_id=? AND a.verdict='reject' AND a.removed_at IS NULL
+               AND COALESCE(f.state, 'none') != 'dismissed' AND {COPY_SHOWN_ELSEWHERE}""",
+            (search_id,),
+        )
+        gaps: dict[str, list[float]] = {}
+        labels: dict[str, str] = {}
+        for row in rows:
+            fails = [j for j in json.loads(row["data"])["judgements"] if j["outcome"] == "fail"]
+            if len(fails) == 1 and fails[0].get("raise_by") is not None:
+                gaps.setdefault(fails[0]["criterion"], []).append(fails[0]["raise_by"])
+                labels[fails[0]["criterion"]] = fails[0]["label"]
+        misses = []
+        for criterion, found in gaps.items():
+            unit, steps = RAISE_STEPS[criterion.split(":")[0]]
+            options, previous = [], 0
+            for step in steps:
+                homes = sum(gap <= step for gap in found)
+                if homes > previous:  # a step that lets no more through than the one before is not worth offering
+                    options.append((step, homes))
+                    previous = homes
+            if options:
+                misses.append(
+                    {
+                        "criterion": criterion,
+                        "label": labels[criterion],
+                        "unit": unit,
+                        "steps": [{"raise_by": step, "homes": homes} for step, homes in options],
+                    }
+                )
+        return sorted(misses, key=lambda miss: -miss["steps"][-1]["homes"])
 
     def results(
         self,

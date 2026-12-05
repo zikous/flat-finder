@@ -156,6 +156,12 @@ async def get_results(
     )
 
 
+@router.get("/searches/{search_id}/near-misses")
+async def near_misses(app: App, search_id: int):
+    """Refused homes that missed on one limit only, and how many each small raise of it would let through."""
+    return app.results.near_misses(search_id)
+
+
 @router.get("/searches/{search_id}/listings/{key}")
 async def explain_listing(app: App, search_id: int, key: str):
     """Everything about one listing: photos, criterion-by-criterion appraisal with evidence, price history."""

@@ -4,6 +4,7 @@ import type {
     Card,
     Job,
     ListingDetail,
+    NearMiss,
     Point,
     Search,
     Suggestion,
@@ -77,6 +78,7 @@ export const api = {
         if (params.include_dismissed) query.set("include_dismissed", "true");
         return call<{ counts: Record<Verdict, number>; items: Card[] }>("GET", `/searches/${id}/results?${query}`);
     },
+    nearMisses: (id: number) => call<NearMiss[]>("GET", `/searches/${id}/near-misses`),
     listing: (id: number, key: string) => call<ListingDetail>("GET", `/searches/${id}/listings/${enc(key)}`),
     checkNow: (id: number, key: string) => call<Job>("POST", `/searches/${id}/listings/${enc(key)}/check`),
     feedback: (id: number, key: string, change: { state?: string; note?: string }) =>

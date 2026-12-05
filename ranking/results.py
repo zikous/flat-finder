@@ -47,6 +47,11 @@ class Results:
         )
         return {"counts": self.appraisals.counts(search_id), "items": self._cards(rows)}
 
+    def near_misses(self, search_id: int) -> list[dict]:
+        """Which limits, raised a little, would let refused homes through, and how many."""
+        self.searches.get(search_id)
+        return self.appraisals.near_misses(search_id)
+
     def _cards(self, rows: list[dict]) -> list[dict]:
         keys = [row["listing_key"] for row in rows]
         elsewhere = self.duplicates.others(keys)

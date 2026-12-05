@@ -4,7 +4,7 @@
     import { onMount, tick } from "svelte";
     import { fly } from "svelte/transition";
     import { api, errorMessage } from "../connection/api";
-    import type { Card, Job, Search, Verdict } from "../connection/types";
+    import type { NearMiss, Card, Job, Search, Verdict } from "../connection/types";
     import CriteriaPanel from "./CriteriaPanel.svelte";
     import { Draft } from "./draft.svelte";
     import HomesPanel from "../results/HomesPanel.svelte";
@@ -134,6 +134,22 @@
         } catch (error) {
             toast(errorMessage(error), "bad");
         }
+    }
+
+    /** Raise one limit of the search by a step, and look again: the facts already learned are reused. */
+    async function raise(miss: NearMiss, by: number) {
+        if (!draft) return;
+        const [kind, placeId] = miss.criterion.split(":");
+        const wishlist = draft.wishlist;
+        const place = wishlist.destinations.find((d) => d.id === placeId);
+        if (kind === "budget" && wishlist.budget.max) wishlist.budget.max += by;
+        else if (kind === "commute" && place?.max_minutes) {
+            place.max_minutes += by;
+            draft.retime(place.id);
+        } else if (kind === "near" && place?.max_km) place.max_km = Math.round((place.max_km + by) * 10) / 10;
+        else return;
+        draft.changed();
+        await findHomes();
     }
 
     async function stopHunt() {
@@ -300,6 +316,7 @@
                                 onOpen={openListing}
                                 onClose={closeListing}
                                 onFeedback={feedback}
+                                onRaise={raise}
                                 {toast}
                             />
                         {/if}
