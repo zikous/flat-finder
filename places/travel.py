@@ -18,9 +18,9 @@ from shapely.geometry import MultiPolygon, mapping
 from shapely.geometry import Point as Spot
 from shapely.ops import transform, unary_union
 
+from fetching.client import Blocked, Broken, Gone, Limit, SmartClient
 from places.cities import city_at
 from places.geometry import Point
-from utils.http_client import Blocked, Broken, Gone, Limit, SmartClient
 
 TRANSIT_LIMIT = Limit("transit", 2, 1, 2)  # a free community service: keep it gentle
 PLANNER = "https://api.transitous.org/api/v5/plan"

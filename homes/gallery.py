@@ -16,8 +16,8 @@ from pathlib import Path
 import imagehash
 from PIL import Image, ImageOps, UnidentifiedImageError
 
+from fetching.client import Blocked, Broken, Gone, Limit, SmartClient
 from homes.listings import Listing, Photo
-from utils.http_client import Blocked, Broken, Gone, Limit, SmartClient
 
 MAX_PHOTOS = int(os.environ.get("FLAT_FINDER_MAX_PHOTOS", "20"))  # per listing; 0 turns photo reading off
 PHOTO_LIMIT = Limit("photo", 10, 1, 8)

@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 from homes.listings import Listing
 from homes.similarity import MAX_RENT_GAP, Comparison, Signature, compare
-from utils.database import Database, now
+from storage.database import Database, now
 
 SAME_HOME = 0.90  # at or above this score two listings are the same home
 CELL_DEGREES = 0.006  # about 650 m: the grid candidates are looked up in

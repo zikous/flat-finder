@@ -99,7 +99,7 @@ Everything is saved in `~/.flat-finder`.
 ## Under the hood
 
 Python (FastAPI, SQLite) and Svelte. Folders: `searches`, `hunt`, `homes`, `places`, `ranking`, `assistants`,
-`api` (HTTP routes and wiring), `utils` (SQLite, migrations, the HTTP client, live events). Hunts run on a queue stored in SQLite, so an interrupted one
+`api` (HTTP routes and wiring), `storage` (SQLite and migrations), `fetching` (the HTTP client), `live` (live events). Hunts run on a queue stored in SQLite, so an interrupted one
 resumes when you reopen the app.
 
 ## Heads up

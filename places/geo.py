@@ -20,10 +20,10 @@ from shapely.geometry import shape
 from shapely.ops import unary_union
 from shapely.prepared import prep
 
+from fetching.client import Blocked, Broken, Gone, Limit, SmartClient
 from places.cities import LONDON, City
 from places.geometry import Point, Precision
-from utils.database import Database, now
-from utils.http_client import Blocked, Broken, Gone, Limit, SmartClient
+from storage.database import Database, now
 
 POSTCODES = "https://api.postcodes.io"
 POSTCODES_LIMIT = Limit("postcodes", 20, 1, 6)
@@ -38,6 +38,7 @@ ONS_WARDS = (
 )
 WARD_SEARCH_DEGREES = 0.05  # about 5 km: wards further than this from the place are namesakes
 NEIGHBOURHOOD_DEGREES = 0.018  # about 1.5 km north-south (a little less east-west, fine at UK latitudes)
+
 
 def _key(kind: str, query: str, city: City) -> str:
     """Cache key; London keeps the keys it had before there were other cities."""

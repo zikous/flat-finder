@@ -7,7 +7,7 @@ from typing import Literal
 
 from homes.listings import Listing
 from ranking.verdict import Appraisal
-from utils.database import Database, now
+from storage.database import Database, now
 
 # How much a limit can be raised in one click, per kind of limit: its unit, then the steps on offer.
 # The budget's unit is the search's currency symbol, filled in by `near_misses`.

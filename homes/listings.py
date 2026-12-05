@@ -11,7 +11,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from places.geometry import Point, Precision
-from utils.database import Database, now
+from storage.database import Database, now
 
 
 class Photo(BaseModel):

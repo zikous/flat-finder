@@ -15,7 +15,7 @@ from hunt.alerts import Alerts
 from hunt.queue import Job, Jobs
 from places.cities import city as city_named
 from searches.saved import Searches
-from utils.database import Database, now
+from storage.database import Database, now
 
 MIN_INTERVAL_MINUTES = 15
 

@@ -14,6 +14,7 @@ import json
 from dataclasses import dataclass
 
 from assistants.provider import AssistantUnavailable
+from fetching.client import Blocked, Broken, Gone
 from homes.listings import Listing, Listings, Place
 from hunt.sources.portal import Portal
 from places.geo import Geo
@@ -21,8 +22,7 @@ from places.listing_position import PositionBatcher
 from places.travel import Travel
 from ranking.reading import Reader, Reading
 from searches.wishlist import Destination, Wish
-from utils.database import Database, now
-from utils.http_client import Blocked, Broken, Gone
+from storage.database import Database, now
 
 POSITION_VERSION = "position-1"
 # How expensive each kind of fact is: the appraiser asks for cheaper ones first.
