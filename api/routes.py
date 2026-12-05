@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Header, Query, Request
 from pydantic import BaseModel, Field
 from sse_starlette import EventSourceResponse
 
-from engine.application import Application
+from api.application import Application
 from searches.wishlist import Wishlist
 
 # Every route is `async`: they all run on the event loop, the one thread the database connection is used from.

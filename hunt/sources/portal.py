@@ -13,11 +13,12 @@ import os
 import re
 from collections.abc import AsyncIterator
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel
 
-from engine.http_client import Broken, SmartClient
 from homes.listings import Furnishing, Listing
+from utils.http_client import Broken, Limit, SmartClient
 
 PAGES_PER_AREA = int(os.environ.get("FLAT_FINDER_PAGES_PER_AREA", "2"))
 SEARCH_PAGE_CACHE_SECONDS = 10 * 60
@@ -62,7 +63,8 @@ class Portal:
 
     async def page(self, url: str, detail: bool = False) -> str:
         cache_for = DETAIL_PAGE_CACHE_SECONDS if detail else SEARCH_PAGE_CACHE_SECONDS
-        return (await self.http.get(url, cache_for=cache_for)).text
+        limit = Limit(f"portal:{urlsplit(url).netloc}", 1, 1.5, 2)  # one request every 1.5 s, two at a time, per site
+        return (await self.http.get(url, cache_for=cache_for, limit=limit)).text
 
 
 def next_data(html: str, portal: str) -> dict:

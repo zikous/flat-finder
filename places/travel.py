@@ -17,9 +17,10 @@ from shapely.geometry import MultiPolygon, mapping
 from shapely.geometry import Point as Spot
 from shapely.ops import transform, unary_union
 
-from engine.http_client import Blocked, Broken, Gone, SmartClient
 from places.geometry import Point
+from utils.http_client import Blocked, Broken, Gone, Limit, SmartClient
 
+TRANSIT_LIMIT = Limit("transit", 2, 1, 2)  # a free community service: keep it gentle
 PLANNER = "https://api.transitous.org/api/v5/plan"
 REACHABLE = "https://api.transitous.org/api/v1/one-to-all"
 WALK_KMH = 4.5
@@ -64,7 +65,7 @@ class Travel:
         else:
             params |= {"directModes": "BIKE", "transitModes": ""}
         try:
-            response = await self.http.get(PLANNER, params=params, cache_for=14 * 86400, limit="transit")
+            response = await self.http.get(PLANNER, params=params, cache_for=14 * 86400, limit=TRANSIT_LIMIT)
             plan = response.json()
         except (Blocked, Broken, Gone, ValueError):
             return self.estimate(origin, destination, mode)
@@ -102,7 +103,7 @@ class Travel:
             "arriveBy": "true",
         }
         try:
-            response = await self.http.get(REACHABLE, params=params, cache_for=14 * 86400, limit="transit")
+            response = await self.http.get(REACHABLE, params=params, cache_for=14 * 86400, limit=TRANSIT_LIMIT)
             stops = response.json().get("all") or []
         except (Blocked, Broken, Gone, ValueError):
             return None

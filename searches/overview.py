@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from engine.queue import Jobs
-from engine.watches import Watcher
+from hunt.queue import Jobs
+from hunt.watches import Watcher
 from ranking.appraisals import Appraisals
 from searches.answers import open_questions
 from searches.saved import Search

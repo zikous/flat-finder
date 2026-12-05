@@ -18,13 +18,17 @@ from shapely.geometry import shape
 from shapely.ops import unary_union
 from shapely.prepared import prep
 
-from engine.database import Database, now
-from engine.http_client import Blocked, Broken, Gone, SmartClient
 from places.geometry import Point, Precision
+from utils.database import Database, now
+from utils.http_client import Blocked, Broken, Gone, Limit, SmartClient
 
 POSTCODES = "https://api.postcodes.io"
+POSTCODES_LIMIT = Limit("postcodes", 20, 1, 6)
 PHOTON = "https://photon.komoot.io/api/"
+PHOTON_LIMIT = Limit("photon", 2, 1, 2)
 NOMINATIM = "https://nominatim.openstreetmap.org/search"
+NOMINATIM_LIMIT = Limit("nominatim", 1, 1.1, 1)  # its usage policy: at most one request a second
+ONS_LIMIT = Limit("ons", 5, 1, 2)
 ONS_WARDS = (
     "https://services1.arcgis.com/ESMARspQHYMw9BZ9/arcgis/rest/services/"
     "Wards_December_2024_Boundaries_UK_BGC/FeatureServer/0/query"
@@ -100,7 +104,7 @@ class Geo:
             return []
         params = {"q": query, "limit": limit, "lang": "en", "bbox": ",".join(map(str, UK_BBOX))}
         try:
-            response = await self.http.get(PHOTON, params=params, cache_for=7 * 86400, limit="photon")
+            response = await self.http.get(PHOTON, params=params, cache_for=7 * 86400, limit=PHOTON_LIMIT)
             features = response.json().get("features") or []
         except (Blocked, Broken, Gone, ValueError):
             return []
@@ -126,7 +130,7 @@ class Geo:
     async def _nominatim(self, query: str) -> Located | None:
         params = {"q": query, "format": "jsonv2", "limit": 1, "countrycodes": "gb"}
         try:
-            response = await self.http.get(NOMINATIM, params=params, cache_for=30 * 86400, limit="nominatim")
+            response = await self.http.get(NOMINATIM, params=params, cache_for=30 * 86400, limit=NOMINATIM_LIMIT)
             matches = response.json()
         except (Blocked, Broken, Gone, ValueError):
             return None
@@ -177,7 +181,7 @@ class Geo:
                 "geolocations": [{"latitude": p.lat, "longitude": p.lon, "limit": 1, "radius": 1000} for p in batch]
             }
             try:
-                response = await self.http.post_json(f"{POSTCODES}/postcodes", body, limit="postcodes")
+                response = await self.http.post_json(f"{POSTCODES}/postcodes", body, limit=POSTCODES_LIMIT)
                 results = response.json().get("result") or []
             except (Blocked, Broken, Gone, ValueError):
                 results = [{}] * len(batch)
@@ -206,7 +210,7 @@ class Geo:
 
     async def _postcodes_get(self, path: str):
         try:
-            response = await self.http.get(POSTCODES + path, cache_for=30 * 86400, limit="postcodes")
+            response = await self.http.get(POSTCODES + path, cache_for=30 * 86400, limit=POSTCODES_LIMIT)
             return response.json().get("result")
         except (Gone, ValueError):
             return None
@@ -248,7 +252,7 @@ class Geo:
         shape_found = None
         for params in (named, at_point):
             try:
-                response = await self.http.get(ONS_WARDS, params=params, cache_for=90 * 86400, limit="ons")
+                response = await self.http.get(ONS_WARDS, params=params, cache_for=90 * 86400, limit=ONS_LIMIT)
                 features = response.json().get("features") or []
             except (Blocked, Broken, Gone, ValueError):
                 features = []
@@ -277,7 +281,7 @@ class Geo:
             "limit": 5,
         }
         try:
-            response = await self.http.get(NOMINATIM, params=params, cache_for=30 * 86400, limit="nominatim")
+            response = await self.http.get(NOMINATIM, params=params, cache_for=30 * 86400, limit=NOMINATIM_LIMIT)
             matches = response.json()
         except (Blocked, Broken, Gone, ValueError):
             return None

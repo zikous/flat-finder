@@ -5,22 +5,18 @@ from __future__ import annotations
 from pathlib import Path
 
 from assistants.service import Assistant
-from engine.alerts import Alerts
-from engine.database import Database
-from engine.events import EventBus
-from engine.http_client import SmartClient
-from engine.hunt_jobs import HuntJobs
-from engine.limits import Limits
-from engine.queue import Jobs
-from engine.watches import Watcher
 from homes.duplicates import Duplicates
 from homes.gallery import Gallery
 from homes.listings import Listings
+from hunt.alerts import Alerts
+from hunt.jobs import HuntJobs
+from hunt.queue import Jobs
 from hunt.run import Hunter
 from hunt.sources.onthemarket import OnTheMarket
 from hunt.sources.portal import Portal
 from hunt.sources.rightmove import Rightmove
 from hunt.sources.spareroom import SpareRoom
+from hunt.watches import Watcher
 from places.geo import Geo
 from places.travel import Travel
 from places.wishlist import WishlistLocations
@@ -31,15 +27,17 @@ from searches.brief import Interview
 from searches.editor import SearchEditor
 from searches.overview import SearchOverview
 from searches.saved import Searches
+from utils.database import Database
+from utils.events import EventBus
+from utils.http_client import SmartClient
 
 
 class Application:
     def __init__(self, data: Path):
         self.db = Database(data / "finder.db")
         self.events = EventBus()
-        limits = Limits()
-        self.http = SmartClient(data / "http-cache", limits)
-        self.assistant = Assistant(self.db, limits, self.events)
+        self.http = SmartClient(data / "http-cache")
+        self.assistant = Assistant(self.db, self.events)
         geo = Geo(self.http, self.db)
         travel = Travel(self.http)
         self.places = WishlistLocations(geo, travel)

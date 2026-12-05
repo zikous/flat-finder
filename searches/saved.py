@@ -6,8 +6,8 @@ import json
 
 from pydantic import BaseModel
 
-from engine.database import Database, now
 from searches.wishlist import Question, Wishlist
+from utils.database import Database, now
 
 
 class Search(BaseModel):

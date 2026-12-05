@@ -10,9 +10,9 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from api.application import Application
+from api.routes import router
 from assistants.provider import AssistantUnavailable
-from engine.application import Application
-from engine.routes import router
 from searches.saved import NotFound
 
 HOST = os.environ.get("FLAT_FINDER_HOST", "127.0.0.1")
@@ -25,7 +25,7 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(messag
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """The engine (jobs, watches, the database writer) starts and stops with the server."""
+    """Jobs, watches and the database writer start and stop with the server."""
     application = Application(DATA_DIR)
     app.state.services = application
     await application.start()

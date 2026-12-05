@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from engine.alerts import Alerts
-from engine.watches import Watcher
+from hunt.alerts import Alerts
+from hunt.watches import Watcher
 from places.wishlist import WishlistLocations
 from searches.answers import apply_answer, describe_changes, keep_known_places, open_questions
 from searches.brief import Interview

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 from typing import TypeVar
 
@@ -11,9 +12,8 @@ from tenacity import AsyncRetrying, retry_if_exception, stop_after_attempt, wait
 from assistants.claude import Claude
 from assistants.codex import Codex
 from assistants.provider import AssistantUnavailable, Tool
-from engine.database import Database
-from engine.events import EventBus
-from engine.limits import Limits
+from utils.database import Database
+from utils.events import EventBus
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -21,9 +21,9 @@ T = TypeVar("T", bound=BaseModel)
 class Assistant:
     """Ask the selected tool a question and get back a validated Pydantic model."""
 
-    def __init__(self, db: Database, limits: Limits, events: EventBus):
+    def __init__(self, db: Database, events: EventBus):
         self.db = db
-        self.limits = limits
+        self._slots = {False: asyncio.Semaphore(3), True: asyncio.Semaphore(2)}  # for hunts, for the renter waiting
         self.events = events
         self.tools: dict[str, Tool] = {tool.name: tool for tool in (Claude(), Codex())}
         saved = db.get_setting("assistant") or os.environ.get("FLAT_FINDER_ASSISTANT")
@@ -42,7 +42,7 @@ class Assistant:
         urgent: bool = False,
     ) -> T:
         """`urgent` (the renter is waiting on the screen) uses its own slot, so it never queues behind a hunt."""
-        async with self.limits.use("assistant-now" if urgent else "assistant"):
+        async with self._slots[urgent]:
             self._working(+1)
             try:
                 data = await self._answer_with_retries(

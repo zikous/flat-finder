@@ -16,10 +16,11 @@ from pathlib import Path
 import imagehash
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-from engine.http_client import Blocked, Broken, Gone, SmartClient
 from homes.listings import Listing, Photo
+from utils.http_client import Blocked, Broken, Gone, Limit, SmartClient
 
 MAX_PHOTOS = int(os.environ.get("FLAT_FINDER_MAX_PHOTOS", "20"))  # per listing; 0 turns photo reading off
+PHOTO_LIMIT = Limit("photo", 10, 1, 8)
 LONGEST_SIDE = 1024
 QUALITY = 80
 MAX_DOWNLOAD_BYTES = 15_000_000
@@ -62,7 +63,7 @@ class Gallery:
             jpeg = path.read_bytes()
         else:
             try:
-                response = await self.http.get(photo.url, limit="photo")
+                response = await self.http.get(photo.url, limit=PHOTO_LIMIT)
             except (Blocked, Broken, Gone):
                 return None
             is_image = response.headers.get("content-type", "").startswith("image/")

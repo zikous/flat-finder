@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx
+from aiolimiter import AsyncLimiter
 from hishel import AsyncSqliteStorage
 from hishel.httpx import AsyncCacheTransport
 from tenacity import (
@@ -15,8 +19,6 @@ from tenacity import (
     stop_after_attempt,
     wait_exponential_jitter,
 )
-
-from engine.limits import Limits
 
 BROWSER_HEADERS = {
     "User-Agent": (
@@ -28,6 +30,17 @@ BROWSER_HEADERS = {
 }
 RETRY_STATUSES = {429, 500, 502, 503, 504}
 MAX_RETRY_WAIT_SECONDS = 20
+
+
+@dataclass(frozen=True)
+class Limit:
+    """How hard one outside service may be used: `requests` per `per` seconds, `at_once` at the same time.
+    Calls that name the same limit share it, however many hunts make them."""
+
+    name: str
+    requests: float
+    per: float
+    at_once: int
 
 
 class Blocked(Exception):
@@ -46,17 +59,29 @@ class SmartClient:
     """GET with a disk cache, retries with backoff, and one limit per site.
 
     `cache_for` is how long (seconds) an answer may be reused; None means always ask the site.
-    `limit` names the resource limit to use; by default it is the site's host.
+    `limit` is the service's own limit; without one, calls to the same host share a modest default.
     """
 
-    def __init__(self, cache_dir: Path, limits: Limits):
-        self.limits = limits
+    def __init__(self, cache_dir: Path):
+        self._gates: dict[str, tuple[AsyncLimiter, asyncio.Semaphore]] = {}
         cache_dir.mkdir(parents=True, exist_ok=True)
         transport = httpx.AsyncHTTPTransport(http2=True, retries=1)
         storage = AsyncSqliteStorage(database_path=cache_dir / "http.db", max_size=2 * 1024**3)
         common = {"headers": BROWSER_HEADERS, "timeout": 25, "follow_redirects": True}
         self._cached = httpx.AsyncClient(transport=AsyncCacheTransport(transport, storage=storage), **common)
         self._direct = httpx.AsyncClient(transport=httpx.AsyncHTTPTransport(http2=True, retries=1), **common)
+
+    @asynccontextmanager
+    async def _slot(self, limit: Limit):
+        """Wait for a free slot and for the rate limit, then hold the slot. The rate limit is about starting
+        requests, not about holding them."""
+        if limit.name not in self._gates:
+            self._gates[limit.name] = (AsyncLimiter(limit.requests, limit.per), asyncio.Semaphore(limit.at_once))
+        limiter, slots = self._gates[limit.name]
+        async with slots:
+            async with limiter:
+                pass
+            yield
 
     async def close(self) -> None:
         await self._cached.aclose()
@@ -67,15 +92,15 @@ class SmartClient:
         url: str,
         *,
         cache_for: float | None = None,
-        limit: str | None = None,
+        limit: Limit | None = None,
         params: dict | None = None,
         headers: dict | None = None,
     ) -> httpx.Response:
         host = urlsplit(url).netloc
-        limit = limit or f"portal:{host}"
+        limit = limit or Limit(f"host:{host}", 5, 1, 4)
 
         async def attempt() -> httpx.Response:
-            async with self.limits.use(limit):
+            async with self._slot(limit):
                 try:
                     if cache_for is None:
                         return await self._direct.get(url, params=params, headers=headers)
@@ -94,9 +119,9 @@ class SmartClient:
         )
         return _checked(await retrying(attempt), host)
 
-    async def post_json(self, url: str, body: dict, *, limit: str) -> httpx.Response:
+    async def post_json(self, url: str, body: dict, *, limit: Limit) -> httpx.Response:
         host = urlsplit(url).netloc
-        async with self.limits.use(limit):
+        async with self._slot(limit):
             try:
                 response = await self._direct.post(url, json=body)
             except httpx.HTTPError as error:
