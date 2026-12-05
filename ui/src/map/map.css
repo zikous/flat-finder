@@ -123,51 +123,6 @@
     border-color: transparent;
     box-shadow: none;
 }
-/* In a green area's editor: the parts of it to leave out. */
-.leave-out {
-    display: grid;
-    gap: 8px;
-    margin: 2px -14px -14px;
-    padding: 12px 14px 14px;
-    background: var(--surface-2);
-    border-top: 1px solid var(--line);
-    border-radius: 0 0 var(--radius) var(--radius);
-}
-.leave-out h4 {
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-}
-.leave-out-list {
-    display: grid;
-    gap: 2px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-.leave-out-list li {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 0.8125rem;
-}
-.leave-out-list .chip-label {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.leave-out-add {
-    display: flex;
-    gap: 6px;
-}
-.leave-out-add .place-picker {
-    flex: 1;
-    min-width: 0;
-}
 .map-bar .place-picker input {
     height: 32px;
     background: transparent;

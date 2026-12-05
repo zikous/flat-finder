@@ -22,4 +22,9 @@
     .hero h1 {
         font-size: 1.9rem;
     }
+    .map-legend {
+        bottom: auto;
+        top: 10px;
+        left: 10px;
+    }
 }
