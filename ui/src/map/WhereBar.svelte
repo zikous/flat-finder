@@ -60,7 +60,10 @@
     const partsOf = (id: string) => parts.filter((part) => part.within === id);
 
     async function outline(found: Suggestion) {
-        const area = await api.findArea(found.detail ? `${found.label}, ${found.detail}` : found.label);
+        const area = await api.findArea(
+            found.detail ? `${found.label}, ${found.detail}` : found.label,
+            draft.wishlist.city,
+        );
         return { geometry: area.geometry, point: area.point ?? found.point };
     }
 
@@ -168,7 +171,7 @@
         if (!place || how !== "area") return;
         busy.add(id);
         try {
-            const area = await api.findArea(place.query);
+            const area = await api.findArea(place.query, draft.wishlist.city);
             const zoneId = newId();
             list.destinations = list.destinations.filter((d) => d.id !== id);
             for (const part of list.zones) if (part.within === id) part.within = zoneId;
@@ -199,7 +202,12 @@
         <svg class="map-bar-icon" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4" />
         </svg>
-        <PlacePicker bind:value={typed} placeholder="Add a place to be near, or an area to live in…" onPick={add} />
+        <PlacePicker
+            bind:value={typed}
+            city={draft.wishlist.city}
+            placeholder="Add a place to be near, or an area to live in…"
+            onPick={add}
+        />
         {#if finding}<span class="spinner"></span>{/if}
         <!-- A polygon with its corner points, like a drawing tool: the icon is the whole button -->
         <button
@@ -332,6 +340,7 @@
                                         </p>
                                         <PlacePicker
                                             bind:value={cutting}
+                                            city={draft.wishlist.city}
                                             placeholder="Search a street, estate or area"
                                             onPick={(found) => ((cutOpen = null), leaveOut(chip.id, found))}
                                         />

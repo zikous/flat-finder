@@ -1,5 +1,7 @@
 <script lang="ts">
     // The rest of the search, beside the map: budget, the home itself, and what would make it right or wrong.
+    import type { City } from "../connection/types";
+    import { CITIES } from "../presentation";
     import { newId, type Draft } from "./draft.svelte";
 
     let { draft }: { draft: Draft } = $props();
@@ -31,6 +33,18 @@
         draft.changed();
     }
 
+    // Places and areas belong to one city: moving the search to another starts them afresh.
+    function moveTo(city: City) {
+        if (city === list.city) return;
+        const places = list.destinations.length + list.zones.length;
+        if (places && !confirm(`Search in ${CITIES[city].label} instead? Your places and areas will be cleared.`))
+            return;
+        list.city = city;
+        list.destinations = [];
+        list.zones = [];
+        draft.changed();
+    }
+
     function toggleKind(kind: (typeof KINDS)[number]) {
         list.kinds = list.kinds.includes(kind) ? list.kinds.filter((k) => k !== kind) : [...list.kinds, kind];
         draft.changed();
@@ -42,6 +56,22 @@
 {/snippet}
 
 <div class="criteria">
+    <section class="card">
+        <header class="card-head"><h3>City</h3></header>
+        <div class="toggles">
+            {#each Object.entries(CITIES) as [name, city]}
+                <button
+                    type="button"
+                    class="toggle"
+                    aria-pressed={list.city === name}
+                    onclick={() => moveTo(name as City)}
+                >
+                    {city.label}
+                </button>
+            {/each}
+        </div>
+    </section>
+
     <section class="card" class:needed={draft.needsBudget}>
         <header class="card-head">
             <h3>Budget a month</h3>
@@ -51,7 +81,7 @@
             <label class="field">
                 <span>Up to</span>
                 <span class="affix">
-                    <span>£</span>
+                    <span>{CITIES[list.city].currency}</span>
                     <input
                         type="number"
                         min="0"
@@ -68,7 +98,7 @@
             <label class="field">
                 <span>From</span>
                 <span class="affix">
-                    <span>£</span>
+                    <span>{CITIES[list.city].currency}</span>
                     <input
                         type="number"
                         min="0"

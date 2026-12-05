@@ -84,6 +84,10 @@ uv run python main.py
 
 Then open http://localhost:8765.
 
+Each search is in one city: **London** (the default) or **New York**. Pick it in the search's criteria, or just
+say where you want to live and it is picked for you. Places, areas and money (£ or $) follow the city. The New York
+listing sites are being added one by one, so a New York search finds places and travel times but no homes yet.
+
 - Type what you're after and hit **Search**, or **Set it up myself**.
 - Check the search on the map: add places you need to be near, draw areas, mark areas to avoid.
 - Hit **Find homes**. You can stop it any time.

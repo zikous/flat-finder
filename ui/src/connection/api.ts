@@ -2,6 +2,7 @@ import type {
     Alert,
     AssistantStatus,
     Card,
+    City,
     Job,
     ListingDetail,
     NearMiss,
@@ -60,9 +61,12 @@ export const api = {
     answer: (id: number, answers: Record<string, string>, note = "") =>
         call<Search>("POST", `/searches/${id}/answers`, { answers, note }),
     saveWishlist: (id: number, wishlist: Wishlist) => call<Search>("PUT", `/searches/${id}/wishlist`, wishlist),
-    findArea: (q: string) =>
-        call<{ label: string; geometry: GeoJSON.Geometry; point: Point | null }>("GET", `/areas?q=${enc(q)}`),
-    suggestPlaces: (q: string) => call<Suggestion[]>("GET", `/places?q=${enc(q)}`),
+    findArea: (q: string, city: City) =>
+        call<{ label: string; geometry: GeoJSON.Geometry; point: Point | null }>(
+            "GET",
+            `/areas?q=${enc(q)}&city=${city}`,
+        ),
+    suggestPlaces: (q: string, city: City) => call<Suggestion[]>("GET", `/places?q=${enc(q)}&city=${city}`),
 
     startHunt: (id: number) => call<Job>("POST", `/searches/${id}/hunt`),
     cancelHunt: (id: number) => call<{ cancelled: boolean }>("DELETE", `/searches/${id}/hunt`),

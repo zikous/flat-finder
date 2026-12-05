@@ -1,9 +1,9 @@
 """How long it takes to get from a home to a place that matters (work, school...).
 
 Transitous (https://transitous.org) is a free, community-run journey planner built on open timetables; it
-covers public transport across the UK and Europe and also plans bike rides. No key is needed. Journeys are
-planned to arrive at 08:45 on the next weekday, cached per ~150 m of origin, and replaced by an estimate
-(marked as such) when the planner has no answer. Walking is always estimated: it is predictable.
+covers public transport across the UK, Europe and North America (New York included) and also plans bike rides.
+No key is needed. Journeys are planned to arrive at 08:45 local time on the next weekday, cached per ~150 m of
+origin, and replaced by an estimate (marked as such) when the planner has no answer. Walking is always estimated.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ from __future__ import annotations
 import math
 from datetime import datetime, time, timedelta
 from typing import Literal
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel
 from shapely.geometry import MultiPolygon, mapping
@@ -18,6 +19,7 @@ from shapely.geometry import Point as Spot
 from shapely.ops import transform, unary_union
 
 from fetching.client import Blocked, Broken, Gone, Limit, SmartClient
+from places.cities import city_at
 from places.geometry import Point
 
 TRANSIT_LIMIT = Limit("transit", 2, 1, 2)  # a free community service: keep it gentle
@@ -44,11 +46,13 @@ def _rounded(point: Point) -> str:
     return f"{round(point.lat * 700) / 700:.4f},{round(point.lon * 450) / 450:.4f}"
 
 
-def _next_weekday_morning() -> str:
-    day = datetime.now().date() + timedelta(days=1)
+def _next_weekday_morning(near: Point) -> str:
+    """08:45 on the next weekday, local time where the journey is."""
+    zone = ZoneInfo(city_at(near).timezone)
+    day = datetime.now(zone).date() + timedelta(days=1)
     while day.weekday() >= 5:
         day += timedelta(days=1)
-    return datetime.combine(day, time(8, 45)).astimezone().isoformat()
+    return datetime.combine(day, time(8, 45), tzinfo=zone).isoformat()
 
 
 class Travel:
@@ -61,7 +65,7 @@ class Travel:
 
         params = {"fromPlace": _rounded(origin), "toPlace": _rounded(destination)}
         if mode == "transit":
-            params |= {"time": _next_weekday_morning(), "arriveBy": "true"}
+            params |= {"time": _next_weekday_morning(destination), "arriveBy": "true"}
         else:
             params |= {"directModes": "BIKE", "transitModes": ""}
         try:
@@ -99,7 +103,7 @@ class Travel:
         params = {
             "one": f"{destination.lat},{destination.lon}",
             "maxTravelTime": math.ceil(minutes),
-            "time": _next_weekday_morning(),
+            "time": _next_weekday_morning(destination),
             "arriveBy": "true",
         }
         try:

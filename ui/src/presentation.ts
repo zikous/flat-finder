@@ -1,7 +1,17 @@
-import type { HuntProgress, Verdict } from "./connection/types";
+import type { City, HuntProgress, Verdict } from "./connection/types";
 
-export const money = (amount: number | null | undefined) =>
-    amount == null ? "—" : `£${Math.round(amount).toLocaleString("en-GB")}`;
+// What differs between the cities a search can be in. `centre` is [lon, lat]; the map opens there.
+export const CITIES: Record<City, { label: string; currency: string; centre: [number, number]; zoom: number }> = {
+    london: { label: "London", currency: "£", centre: [-0.128, 51.507], zoom: 10 },
+    nyc: { label: "New York", currency: "$", centre: [-73.99, 40.735], zoom: 11 },
+};
+
+export const money = (amount: number | null | undefined, city: City = "london") =>
+    amount == null ? "—" : `${CITIES[city].currency}${Math.round(amount).toLocaleString("en-GB")}`;
+
+// Which city each portal lists homes in, so a price is shown in its own currency.
+const PORTAL_CITY: Record<string, City> = {};
+export const portalCity = (portal: string): City => PORTAL_CITY[portal] ?? "london";
 
 export const VERDICTS: Record<Verdict, string> = { match: "Match", maybe: "Maybe", reject: "Refused" };
 

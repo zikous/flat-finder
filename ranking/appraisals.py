@@ -10,7 +10,8 @@ from ranking.verdict import Appraisal
 from storage.database import Database, now
 
 # How much a limit can be raised in one click, per kind of limit: its unit, then the steps on offer.
-RAISE_STEPS = {"budget": ("£", (50, 100, 200)), "commute": ("min", (5, 10, 15)), "near": ("km", (0.5, 1, 2))}
+# The budget's unit is the search's currency symbol, filled in by `near_misses`.
+RAISE_STEPS = {"budget": ("", (50, 100, 200)), "commute": ("min", (5, 10, 15)), "near": ("km", (0.5, 1, 2))}
 Sort = Literal["score", "price", "newest"]
 
 
@@ -86,7 +87,7 @@ class Appraisals:
         counts.update({row["verdict"]: row["n"] for row in rows})
         return counts
 
-    def near_misses(self, search_id: int) -> list[dict]:
+    def near_misses(self, search_id: int, currency: str = "£") -> list[dict]:
         """Refused homes that failed one limit only, as far as they were checked, grouped by that limit: how many
         would stop failing it for each small raise (cheaper to learn than hunting again with a guess)."""
         rows = self.db.all(
@@ -106,6 +107,7 @@ class Appraisals:
         misses = []
         for criterion, found in gaps.items():
             unit, steps = RAISE_STEPS[criterion.split(":")[0]]
+            unit = unit or currency
             options, previous = [], 0
             for step in steps:
                 homes = sum(gap <= step for gap in found)

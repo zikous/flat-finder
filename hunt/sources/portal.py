@@ -1,7 +1,8 @@
 """What every property portal has in common, and the helpers their parsers share.
 
-A portal is searched one postcode district (outcode, e.g. "SW9" or "M20") at a time, page by page, so a hunt
-can start judging the first page while the next ones load. `open` reads a listing's own page for the full
+A portal belongs to one city and is searched one area at a time (in the UK a postcode district, e.g. "SW9"),
+page by page, so a hunt can start judging the first page while the next ones load. A `citywide` portal has no
+area search: it is scanned once per hunt, with the area "*". `open` reads a listing's own page for the full
 description, every photo in full size, the floorplan and the size.
 """
 
@@ -19,6 +20,7 @@ from pydantic import BaseModel
 
 from fetching.client import Broken, Limit, SmartClient
 from homes.listings import Furnishing, Listing
+from places.cities import CityName
 
 PAGES_PER_AREA = int(os.environ.get("FLAT_FINDER_PAGES_PER_AREA", "2"))
 SEARCH_PAGE_CACHE_SECONDS = 10 * 60
@@ -42,9 +44,14 @@ class Page(BaseModel):
     last: bool  # no more pages for this area
 
 
+CITYWIDE = "*"  # the one "area" a citywide portal is scanned with
+
+
 class Portal:
     name = "portal"
     label = "Portal"
+    city: CityName = "london"
+    citywide = False  # True: it cannot search by area, so it is scanned once for the whole city
 
     def __init__(self, http: SmartClient):
         self.http = http
@@ -52,8 +59,8 @@ class Portal:
     def supports(self, filters: ScanFilters) -> bool:
         return filters.homes
 
-    def scan(self, filters: ScanFilters, outcode: str) -> AsyncIterator[Page]:
-        """Each page of results for one postcode district (an async generator in every portal)."""
+    def scan(self, filters: ScanFilters, area: str) -> AsyncIterator[Page]:
+        """Each page of results for one area (an async generator in every portal)."""
         raise NotImplementedError
 
     async def open(self, listing: Listing) -> Listing:

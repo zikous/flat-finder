@@ -34,7 +34,10 @@ export type Wish = {
     look_in: ("text" | "photos")[];
 };
 
+export type City = "london" | "nyc";
+
 export type Wishlist = {
+    city: City;
     budget: { max: number | null; min: number | null; tolerance_pct: number };
     bedrooms: { min: number | null; max: number | null };
     kinds: ("flat" | "house" | "studio")[];
@@ -131,7 +134,7 @@ export type Elsewhere = { key: string; portal: string; url: string; rent_pcm: nu
 export type NearMiss = {
     criterion: string; // "budget", "commute:<place id>" or "near:<place id>"
     label: string;
-    unit: "£" | "min" | "km";
+    unit: string; // "min", "km", or the currency symbol for the budget
     steps: { raise_by: number; homes: number }[];
 };
 

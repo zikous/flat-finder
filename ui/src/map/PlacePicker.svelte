@@ -1,16 +1,18 @@
 <script lang="ts">
     import { api } from "../connection/api";
-    import type { Suggestion } from "../connection/types";
+    import type { City, Suggestion } from "../connection/types";
 
     let {
         value = $bindable(),
         placeholder = "A place, station, street or postcode",
+        city = "london",
         onPick,
         onType,
         id,
     }: {
         value?: string; // may start out unset (an unanswered question)
         placeholder?: string;
+        city?: City; // suggestions stay inside it
         onPick?: (place: Suggestion) => void;
         onType?: () => void; // the text changed by hand: any earlier pick no longer applies
         id?: string;
@@ -42,7 +44,7 @@
             return;
         }
         timer = setTimeout(async () => {
-            suggestions = await api.suggestPlaces(text).catch(() => []);
+            suggestions = await api.suggestPlaces(text, city).catch(() => []);
             placeList();
             open = suggestions.length > 0;
         }, 250);

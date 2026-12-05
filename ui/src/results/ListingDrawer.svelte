@@ -6,7 +6,7 @@
     import { onMount } from "svelte";
     import { api, errorMessage } from "../connection/api";
     import type { Judgement, ListingDetail } from "../connection/types";
-    import { money, portalName, VERDICTS } from "../presentation";
+    import { money, portalCity, portalName, VERDICTS } from "../presentation";
     import ListingActions from "./ListingActions.svelte";
     import { on } from "../connection/live";
 
@@ -188,7 +188,7 @@
 
         <div class="sheet-body">
             <header class="listing-overview">
-                <p class="listing-rent">{money(listing.rent_pcm)} <span>a month</span></p>
+                <p class="listing-rent">{money(listing.rent_pcm, portalCity(listing.portal))} <span>a month</span></p>
                 <h2>{listing.title || listing.address}</h2>
                 <p class="listing-address">
                     {listing.address}{listing.place.district ? ` · ${listing.place.district}` : ""}
@@ -199,7 +199,10 @@
                         {#each detail.card.also_on as other, i (other.key)}
                             {i ? "·" : ""}
                             <a href={other.url} target="_blank" rel="noopener noreferrer">
-                                {portalName(other.portal)}{#if other.rent_pcm}{" "}{money(other.rent_pcm)}{/if}
+                                {portalName(other.portal)}{#if other.rent_pcm}{" "}{money(
+                                        other.rent_pcm,
+                                        portalCity(other.portal),
+                                    )}{/if}
                             </a>
                         {/each}
                     </p>
@@ -287,7 +290,12 @@
                     <h3>Price history</h3>
                     <ul class="price-history">
                         {#each detail.price_history as entry}
-                            <li>{new Date(entry.seen_at).toLocaleDateString("en-GB")}: {money(entry.rent)}</li>
+                            <li>
+                                {new Date(entry.seen_at).toLocaleDateString("en-GB")}: {money(
+                                    entry.rent,
+                                    portalCity(listing.portal),
+                                )}
+                            </li>
                         {/each}
                     </ul>
                 </section>

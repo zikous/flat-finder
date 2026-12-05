@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from hunt.alerts import Alerts
 from hunt.watches import Watcher
+from places.cities import city as city_named
 from places.wishlist import WishlistLocations
 from searches.answers import apply_answer, describe_changes, keep_known_places, open_questions
 from searches.brief import Interview
@@ -102,5 +103,5 @@ class SearchEditor:
     @staticmethod
     def _name_for(wishlist: Wishlist) -> str:
         place = wishlist.destinations[0].label if wishlist.destinations else wishlist.zones[0].label
-        budget = f" · up to £{wishlist.budget.max:,}" if wishlist.budget.max else ""
+        budget = f" · up to {city_named(wishlist.city).money(wishlist.budget.max)}" if wishlist.budget.max else ""
         return f"{place}{budget}"

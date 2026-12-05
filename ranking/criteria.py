@@ -21,6 +21,8 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from homes.listings import MIN_SQFT, Listing, Place
+from places.cities import City
+from places.cities import city as city_named
 from places.geometry import Point, Zones
 from places.travel import Travel, Trip
 from searches.wishlist import Destination, Wish, Wishlist, Zone
@@ -100,8 +102,9 @@ def _raise_to_fit(value: float, limit: float, tolerance: float, places: int = 0)
 class Budget(Criterion):
     group = "price"
 
-    def __init__(self, low: int | None, high: int, tolerance_pct: float):
-        self.id, self.label = "budget", f"Up to £{high:,} a month"
+    def __init__(self, low: int | None, high: int, tolerance_pct: float, city: City):
+        money = self.money = city.money
+        self.id, self.label = "budget", f"Up to {money(high)} a month"
         self.low, self.high, self.tolerance = low, high, tolerance_pct / 100
 
     def judge(self, known: dict) -> Judgement:
@@ -109,13 +112,13 @@ class Budget(Criterion):
         if rent is None:
             return self.verdict("fail", 0, "No rent listed")
         if self.low and rent < self.low:
-            return self.verdict("fail", 0, f"£{rent:,} is under your £{self.low:,} minimum")
+            return self.verdict("fail", 0, f"{self.money(rent)} is under your {self.money(self.low)} minimum")
         limit = self.high * (1 + self.tolerance)
         if rent > limit:
             return self.verdict(
                 "fail",
                 0,
-                f"£{rent:,} is over your £{self.high:,} budget",
+                f"{self.money(rent)} is over your {self.money(self.high)} budget",
                 raise_by=_raise_to_fit(rent, self.high, self.tolerance),
             )
         ratio = rent / self.high
@@ -126,8 +129,9 @@ class Budget(Criterion):
         else:
             value = 50 * (limit - rent) / (limit - self.high)
         if rent > self.high:
-            return self.verdict("stretch", value, f"£{rent - self.high:,} over your budget (within tolerance)")
-        return self.verdict("pass", value, f"£{rent:,} a month, £{self.high - rent:,} under budget")
+            over = self.money(rent - self.high)
+            return self.verdict("stretch", value, f"{over} over your budget (within tolerance)")
+        return self.verdict("pass", value, f"{self.money(rent)} a month, {self.money(self.high - rent)} under budget")
 
 
 class BedroomCount(Criterion):
@@ -410,7 +414,8 @@ class Roomy(Criterion):
 def criteria_for(wishlist: Wishlist) -> list[Criterion]:
     found: list[Criterion] = [HomeKind(wishlist.kinds, wishlist.rooms)]
     if wishlist.budget.max:
-        found.append(Budget(wishlist.budget.min, wishlist.budget.max, wishlist.budget.tolerance_pct))
+        budget = wishlist.budget
+        found.append(Budget(budget.min, budget.max, budget.tolerance_pct, city_named(wishlist.city)))
     if wishlist.bedrooms.min is not None or wishlist.bedrooms.max is not None:
         found.append(BedroomCount(wishlist.bedrooms.min, wishlist.bedrooms.max))
     if wishlist.furnishing != "any":

@@ -1,10 +1,14 @@
 """Apply structured answers, preserve resolved places, and summarize edits to a wishlist."""
 
+import re
+
 from searches.wishlist import Destination, Question, Wish, Wishlist, Zone
 
 
 def keep_known_places(new: Wishlist, old: Wishlist | None) -> Wishlist:
     """Places already looked up (or drawn) keep their point / outline when the assistant rewrites the list."""
+    if old is not None and old.city != new.city:
+        old = None  # another city: the same names are other places
     old_destinations = {d.query.lower(): d for d in (old.destinations if old else [])}
     for destination in new.destinations:
         known = old_destinations.get(destination.query.lower())
@@ -58,7 +62,7 @@ def apply_answer(wishlist: Wishlist, field: str, answer: str) -> bool:
     parts = field.split(".")
     try:
         if field in ("budget.max", "budget.min"):
-            setattr(wishlist.budget, parts[1], int(float(answer.replace("£", "").replace(",", ""))))
+            setattr(wishlist.budget, parts[1], int(float(re.sub(r"[£$,\s]", "", answer))))
         elif field in ("bedrooms.min", "bedrooms.max"):
             setattr(wishlist.bedrooms, parts[1], 0 if answer.lower() == "studio" else int(answer))
         elif field == "kinds":

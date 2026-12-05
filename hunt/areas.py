@@ -1,4 +1,4 @@
-"""Plan portal search areas from a wishlist."""
+"""Plan portal search areas from a wishlist, in the wishlist's city."""
 
 import os
 
@@ -19,6 +19,14 @@ def reach_km(destination: Destination) -> float:
 
 
 async def search_areas(geo: Geo, wishlist: Wishlist) -> list[str]:
+    """Areas to scan, closest to what matters first. Only UK postcode districts so far: a city without an area
+    plan gets none, and only its citywide portals are scanned."""
+    if wishlist.city != "london":
+        return []
+    return await _uk_outcodes(geo, wishlist)
+
+
+async def _uk_outcodes(geo: Geo, wishlist: Wishlist) -> list[str]:
     """Postcode districts to scan, closest to what matters first, interleaved between destinations."""
     groups: list[list[str]] = []
     included = [z for z in wishlist.zones if z.geometry and not z.avoid]
