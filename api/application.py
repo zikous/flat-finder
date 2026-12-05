@@ -16,6 +16,7 @@ from hunt.run import Hunter
 from hunt.sources.onthemarket import OnTheMarket
 from hunt.sources.portal import Portal
 from hunt.sources.rightmove import Rightmove
+from hunt.sources.roomrs import Roomrs
 from hunt.sources.spareroom import SpareRoom
 from hunt.sources.streeteasy import StreetEasy
 from hunt.watches import Watcher
@@ -50,6 +51,7 @@ class Application:
             OnTheMarket(self.http),
             SpareRoom(self.http),
             StreetEasy(self.http),
+            Roomrs(self.http),
         ]
         searches = Searches(self.db)
         appraisals = Appraisals(self.db)

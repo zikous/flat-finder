@@ -12,6 +12,7 @@ export const money = (amount: number | null | undefined, city: City = "london") 
 // Which city each portal lists homes in, so a price is shown in its own currency.
 const PORTAL_CITY: Record<string, City> = {
     streeteasy: "nyc",
+    roomrs: "nyc",
 };
 export const portalCity = (portal: string): City => PORTAL_CITY[portal] ?? "london";
 
@@ -40,4 +41,5 @@ export const PORTALS: Record<string, string> = {
     onthemarket: "OnTheMarket",
     spareroom: "SpareRoom",
     streeteasy: "StreetEasy",
+    roomrs: "Roomrs",
 };
