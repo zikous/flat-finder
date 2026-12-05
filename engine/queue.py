@@ -16,8 +16,8 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from shared.database import Database, now
-from shared.events import EventBus
+from engine.database import Database, now
+from engine.events import EventBus
 
 log = logging.getLogger(__name__)
 
@@ -62,8 +62,6 @@ class Jobs:
     def handle(self, kind: str, handler: Handler) -> None:
         self._handlers[kind] = handler
 
-    # --- reading -------------------------------------------------------------------------------------------------
-
     def _from_row(self, row: dict) -> Job:
         return Job(
             **{
@@ -81,12 +79,6 @@ class Jobs:
     def latest(self, dedupe_key: str) -> Job | None:
         row = self.db.one("SELECT * FROM jobs WHERE dedupe_key=? ORDER BY id DESC LIMIT 1", (dedupe_key,))
         return self._from_row(row) if row else None
-
-    def active(self) -> list[Job]:
-        rows = self.db.all("SELECT * FROM jobs WHERE status IN ('queued', 'running') ORDER BY id")
-        return [self._from_row(row) for row in rows]
-
-    # --- changing ------------------------------------------------------------------------------------------------
 
     def enqueue(self, kind: str, payload: dict, dedupe_key: str | None = None, trigger: Trigger = "user") -> Job:
         """Queue a job. With a dedupe key, an identical job that is already queued or running is returned instead."""
@@ -131,8 +123,6 @@ class Jobs:
         except TimeoutError:
             pass
         return self.get(job_id)
-
-    # --- running -------------------------------------------------------------------------------------------------
 
     def start(self) -> None:
         interrupted = self.db.all("SELECT * FROM jobs WHERE status='running'")

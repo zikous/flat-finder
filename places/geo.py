@@ -18,9 +18,9 @@ from shapely.geometry import shape
 from shapely.ops import unary_union
 from shapely.prepared import prep
 
+from engine.database import Database, now
+from engine.http_client import Blocked, Broken, Gone, SmartClient
 from places.geometry import Point, Precision
-from shared.database import Database, now
-from shared.http_client import Blocked, Broken, Gone, SmartClient
 
 POSTCODES = "https://api.postcodes.io"
 PHOTON = "https://photon.komoot.io/api/"
@@ -62,8 +62,6 @@ class Geo:
     def __init__(self, http: SmartClient, db: Database):
         self.http = http
         self.db = db
-
-    # --- free text -> point --------------------------------------------------------------------------------------
 
     async def locate(self, query: str) -> Located | None:
         """Where a place, street, station or postcode is. None if it cannot be found in the UK."""
@@ -170,8 +168,6 @@ class Geo:
             found.outcode, found.borough = info.get("outcode"), info.get("admin_district")
         return found
 
-    # --- many points -> postcode areas ---------------------------------------------------------------------------
-
     async def nearest_postcodes(self, points: list[Point]) -> list[dict | None]:
         """The nearest postcode to each point, 100 at a time (postcodes.io bulk reverse lookup)."""
         answers: list[dict | None] = []
@@ -216,8 +212,6 @@ class Geo:
             return None
         except (Blocked, Broken):
             return None
-
-    # --- named areas -> outlines ---------------------------------------------------------------------------------
 
     async def area(self, name: str) -> dict | None:
         """The real shape of a named area: its OpenStreetMap boundary (boroughs, towns), else the ONS wards
@@ -299,8 +293,6 @@ class Geo:
         )
         self._remember(cache_key, outline or {})
         return outline
-
-    # --- cache ---------------------------------------------------------------------------------------------------
 
     def _cached(self, key: str):
         row = self.db.one("SELECT data FROM geocache WHERE query=?", (key,))

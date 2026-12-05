@@ -8,9 +8,15 @@ from urllib.parse import urlsplit
 import httpx
 from hishel import AsyncSqliteStorage
 from hishel.httpx import AsyncCacheTransport
-from tenacity import AsyncRetrying, retry_if_exception, stop_after_attempt, wait_exponential_jitter
+from tenacity import (
+    AsyncRetrying,
+    retry_if_exception_type,
+    retry_if_result,
+    stop_after_attempt,
+    wait_exponential_jitter,
+)
 
-from shared.limits import Limits
+from engine.limits import Limits
 
 BROWSER_HEADERS = {
     "User-Agent": (
@@ -34,11 +40,6 @@ class Gone(Exception):
 
 class Broken(Exception):
     """The site could not be reached, or answered with something unusable."""
-
-
-class _Retry(Exception):
-    def __init__(self, response: httpx.Response):
-        self.response = response
 
 
 class SmartClient:
@@ -77,31 +78,21 @@ class SmartClient:
             async with self.limits.use(limit):
                 try:
                     if cache_for is None:
-                        response = await self._direct.get(url, params=params, headers=headers)
-                    else:
-                        response = await self._cached.get(
-                            url, params=params, headers=headers, extensions={"caching": {"ttl": cache_for}}
-                        )
+                        return await self._direct.get(url, params=params, headers=headers)
+                    return await self._cached.get(
+                        url, params=params, headers=headers, extensions={"caching": {"ttl": cache_for}}
+                    )
                 except httpx.HTTPError as error:
                     raise Broken(f"Could not reach {host}: {error}") from error
-            if response.status_code in RETRY_STATUSES:
-                raise _Retry(response)
-            return response
 
-        response: httpx.Response | None = None
-        try:
-            async for retry in AsyncRetrying(
-                retry=retry_if_exception(lambda error: isinstance(error, (_Retry, Broken))),
-                wait=_wait_for_site,
-                stop=stop_after_attempt(3),
-                reraise=True,
-            ):
-                with retry:
-                    response = await attempt()
-        except _Retry as still_failing:
-            response = still_failing.response
-        assert response is not None
-        return _checked(response, host)
+        retrying = AsyncRetrying(
+            retry=retry_if_exception_type(Broken)
+            | retry_if_result(lambda response: response.status_code in RETRY_STATUSES),
+            wait=_wait_for_site,
+            stop=stop_after_attempt(3),
+            retry_error_callback=_last_answer,
+        )
+        return _checked(await retrying(attempt), host)
 
     async def post_json(self, url: str, body: dict, *, limit: str) -> httpx.Response:
         host = urlsplit(url).netloc
@@ -113,11 +104,17 @@ class SmartClient:
         return _checked(response, host)
 
 
+def _last_answer(state) -> httpx.Response:
+    """Still failing after the last attempt: judge the last answer (or raise its error)."""
+    assert state.outcome is not None
+    return state.outcome.result()
+
+
 def _wait_for_site(state) -> float:
     """Honour Retry-After when the site sends it; otherwise back off exponentially with jitter."""
-    error = state.outcome.exception() if state.outcome else None
-    if isinstance(error, _Retry):
-        retry_after = error.response.headers.get("retry-after", "")
+    response = state.outcome.result() if state.outcome and not state.outcome.failed else None
+    if response is not None:
+        retry_after = response.headers.get("retry-after", "")
         if retry_after.isdigit():
             return min(float(retry_after), MAX_RETRY_WAIT_SECONDS)
     return wait_exponential_jitter(initial=1, max=MAX_RETRY_WAIT_SECONDS)(state)

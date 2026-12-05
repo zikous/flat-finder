@@ -71,8 +71,6 @@ class Appraiser:
         self._busy = 0
         self.counts = {"seen": 0, "rejected": 0, "finished": 0, "skipped": 0}
 
-    # --- intake --------------------------------------------------------------------------------------------------
-
     async def add(self, listing: Listing) -> None:
         case = Case(listing, self.learner)
         self.counts["seen"] += 1
@@ -86,8 +84,6 @@ class Appraiser:
     def arrivals_done(self) -> None:
         self._arrivals_done = True
         self._wake.set()
-
-    # --- the work loop -------------------------------------------------------------------------------------------
 
     async def run(self) -> None:
         async with asyncio.TaskGroup() as workers:
@@ -130,8 +126,6 @@ class Appraiser:
             await self._finish(case)
         else:
             self._push(case)
-
-    # --- judging -------------------------------------------------------------------------------------------------
 
     def _judge(self, case: Case) -> None:
         known = case.sheet.known
@@ -176,8 +170,6 @@ class Appraiser:
         if len(lows) < self.shortlist:
             return False
         return case.high < lows[self.shortlist - 1]
-
-    # --- results -------------------------------------------------------------------------------------------------
 
     def _push(self, case: Case) -> None:
         # Best possible score first; among equals, the one furthest along, so the best get finished early.

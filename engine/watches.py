@@ -11,10 +11,10 @@ from datetime import datetime, timedelta, timezone
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.interval import IntervalTrigger
 
-from jobs.alerts import Alerts
-from jobs.queue import Job, Jobs
+from engine.alerts import Alerts
+from engine.database import Database, now
+from engine.queue import Job, Jobs
 from searches.saved import Searches
-from shared.database import Database, now
 
 MIN_INTERVAL_MINUTES = 15
 

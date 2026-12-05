@@ -16,8 +16,8 @@ from datetime import datetime, timedelta, timezone
 
 from pydantic import BaseModel
 
+from engine.http_client import Broken, SmartClient
 from homes.listings import Furnishing, Listing
-from shared.http_client import Broken, SmartClient
 
 PAGES_PER_AREA = int(os.environ.get("FLAT_FINDER_PAGES_PER_AREA", "2"))
 SEARCH_PAGE_CACHE_SECONDS = 10 * 60
@@ -63,9 +63,6 @@ class Portal:
     async def page(self, url: str, detail: bool = False) -> str:
         cache_for = DETAIL_PAGE_CACHE_SECONDS if detail else SEARCH_PAGE_CACHE_SECONDS
         return (await self.http.get(url, cache_for=cache_for)).text
-
-
-# --- helpers shared by the parsers ------------------------------------------------------------------------------
 
 
 def next_data(html: str, portal: str) -> dict:

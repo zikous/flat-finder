@@ -10,8 +10,8 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from engine.database import Database, now
 from places.geometry import Point, Precision
-from shared.database import Database, now
 
 
 class Photo(BaseModel):

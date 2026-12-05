@@ -9,13 +9,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from engine.database import Database, now
 from homes.listings import Listing
-from homes.similarity import Comparison, Signature, compare
-from shared.database import Database, now
+from homes.similarity import MAX_RENT_GAP, Comparison, Signature, compare
 
 SAME_HOME = 0.90  # at or above this score two listings are the same home
 CELL_DEGREES = 0.006  # about 650 m: the grid candidates are looked up in
-RENT_BAND = 0.12  # candidates' rents are within this share of the listing's (the same limit as similarity.py)
 
 
 @dataclass(frozen=True)
@@ -35,8 +34,6 @@ def cell_of(listing: Listing) -> tuple[int, int] | None:
 class Duplicates:
     def __init__(self, db: Database):
         self.db = db
-
-    # --- finding copies ------------------------------------------------------------------------------------------
 
     def observe(self, listing: Listing) -> None:
         """Compare a listing that was just saved with the ones it could be a copy of, and record what is found."""
@@ -82,8 +79,8 @@ class Duplicates:
                 listing.bedrooms,
                 listing.bedrooms,
                 rent,
-                round(rent * (1 - RENT_BAND)) if rent else None,
-                round(rent * (1 + RENT_BAND)) if rent else None,
+                round(rent * (1 - MAX_RENT_GAP)) if rent else None,
+                round(rent * (1 + MAX_RENT_GAP)) if rent else None,
             ),
         )
         mine = Signature.of(listing)
@@ -134,8 +131,6 @@ class Duplicates:
             self.observe(Listing.model_validate_json(row["data"]))
         self.db.commit()
         return len(rows)
-
-    # --- asking about groups -------------------------------------------------------------------------------------
 
     def original_of(self, key: str) -> str:
         """The earliest listing of the home `key` is a copy of (itself when it is not a copy)."""

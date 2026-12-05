@@ -5,9 +5,9 @@ from __future__ import annotations
 import json
 from typing import Literal
 
+from engine.database import Database, now
 from homes.listings import Listing
 from ranking.verdict import Appraisal
-from shared.database import Database, now
 
 Sort = Literal["score", "price", "newest"]
 
@@ -128,8 +128,6 @@ class Appraisals:
             (search_id, key),
         )
         return _decoded(row) if row else None
-
-    # --- the renter's own choices --------------------------------------------------------------------------------
 
     def set_feedback(self, search_id: int, key: str, state: str | None, note: str | None) -> dict:
         current = self.db.one("SELECT state, note FROM feedback WHERE search_id=? AND listing_key=?", (search_id, key))

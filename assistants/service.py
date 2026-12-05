@@ -2,21 +2,20 @@
 
 from __future__ import annotations
 
-import asyncio
 import os
 from typing import TypeVar
 
 from pydantic import BaseModel, ValidationError
+from tenacity import AsyncRetrying, retry_if_exception, stop_after_attempt, wait_exponential
 
 from assistants.claude import Claude
 from assistants.codex import Codex
 from assistants.provider import AssistantUnavailable, Tool
-from shared.database import Database
-from shared.events import EventBus
-from shared.limits import Limits
+from engine.database import Database
+from engine.events import EventBus
+from engine.limits import Limits
 
 T = TypeVar("T", bound=BaseModel)
-RETRY_PAUSES = (2, 6, 0)  # seconds to wait after a failed attempt; three attempts in all
 
 
 class Assistant:
@@ -61,17 +60,18 @@ class Assistant:
     async def _answer_with_retries(
         self, prompt: str, schema: dict, system: str, photos: list[bytes], timeout: float
     ) -> dict:
-        """The CLIs sometimes stop before reaching the model (a busy moment, a hiccup): try again, a little later.
-        Usage limits and missing installs are not retried: waiting a few seconds won't change them."""
-        for attempt, pause in enumerate(RETRY_PAUSES):
-            try:
-                return await self.tool.answer(prompt, schema, system, photos, timeout)
-            except AssistantUnavailable as error:
-                final = attempt == len(RETRY_PAUSES) - 1
-                if final or "usage limit" in str(error) or not self.tool.installed():
-                    raise
-                await asyncio.sleep(pause)
-        raise AssistantUnavailable("The assistant could not finish this request.")
+        """The CLIs sometimes stop before reaching the model (a busy moment, a hiccup): try again, a little later."""
+        retrying = AsyncRetrying(
+            retry=retry_if_exception(self._worth_retrying),
+            wait=wait_exponential(multiplier=2, exp_base=3, max=6),  # 2 s, then 6 s
+            stop=stop_after_attempt(3),
+            reraise=True,
+        )
+        return await retrying(self.tool.answer, prompt, schema, system, photos, timeout)
+
+    def _worth_retrying(self, error: BaseException) -> bool:
+        """Usage limits and missing installs won't change in a few seconds."""
+        return isinstance(error, AssistantUnavailable) and "usage limit" not in str(error) and self.tool.installed()
 
     async def close(self) -> None:
         for tool in self.tools.values():

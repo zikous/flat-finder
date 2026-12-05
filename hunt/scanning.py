@@ -2,9 +2,9 @@
 
 from collections.abc import AsyncIterator, Callable
 
+from engine.http_client import Blocked, Broken, Gone
 from homes.listings import Listing
 from hunt.sources.portal import Portal, ScanFilters
-from shared.http_client import Blocked, Broken, Gone
 
 
 def portal_progress(portal: Portal, areas: list[str]) -> dict:

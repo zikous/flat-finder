@@ -17,8 +17,8 @@ from shapely.geometry import MultiPolygon, mapping
 from shapely.geometry import Point as Spot
 from shapely.ops import transform, unary_union
 
+from engine.http_client import Blocked, Broken, Gone, SmartClient
 from places.geometry import Point
-from shared.http_client import Blocked, Broken, Gone, SmartClient
 
 PLANNER = "https://api.transitous.org/api/v5/plan"
 REACHABLE = "https://api.transitous.org/api/v1/one-to-all"

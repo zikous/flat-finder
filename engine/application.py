@@ -5,6 +5,14 @@ from __future__ import annotations
 from pathlib import Path
 
 from assistants.service import Assistant
+from engine.alerts import Alerts
+from engine.database import Database
+from engine.events import EventBus
+from engine.http_client import SmartClient
+from engine.hunt_jobs import HuntJobs
+from engine.limits import Limits
+from engine.queue import Jobs
+from engine.watches import Watcher
 from homes.duplicates import Duplicates
 from homes.gallery import Gallery
 from homes.listings import Listings
@@ -13,10 +21,6 @@ from hunt.sources.onthemarket import OnTheMarket
 from hunt.sources.portal import Portal
 from hunt.sources.rightmove import Rightmove
 from hunt.sources.spareroom import SpareRoom
-from jobs.alerts import Alerts
-from jobs.handlers import HuntJobs
-from jobs.queue import Jobs
-from jobs.watches import Watcher
 from places.geo import Geo
 from places.travel import Travel
 from places.wishlist import WishlistLocations
@@ -27,10 +31,6 @@ from searches.brief import Interview
 from searches.editor import SearchEditor
 from searches.overview import SearchOverview
 from searches.saved import Searches
-from shared.database import Database
-from shared.events import EventBus
-from shared.http_client import SmartClient
-from shared.limits import Limits
 
 
 class Application:

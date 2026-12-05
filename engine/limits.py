@@ -45,7 +45,3 @@ class Limits:
             async with self._rates[name]:
                 pass  # the rate limit is about starting requests, not about holding them
             yield
-
-    def busy(self, name: str) -> bool:
-        slots = self._slots.get(name)
-        return bool(slots and slots.locked())

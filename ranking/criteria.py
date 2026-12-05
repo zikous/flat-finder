@@ -89,9 +89,6 @@ class Criterion:
         )
 
 
-# --- the home itself --------------------------------------------------------------------------------------------
-
-
 class Budget(Criterion):
     group = "price"
 
@@ -212,9 +209,6 @@ class MoveIn(Criterion):
         return self.verdict("fail", 0, f"Available from {available}, after {self.by}")
 
 
-# --- where it is ------------------------------------------------------------------------------------------------
-
-
 class Near(Criterion):
     group = "location"
     needs = ("listing", "position")
@@ -321,9 +315,6 @@ class InZones(Criterion):
         return self.verdict("pass", 100, "Inside your chosen area", confidence=PRECISION_CONFIDENCE[place.precision])
 
 
-# --- what the assistant reads in the text and photos ------------------------------------------------------------
-
-
 class WishCriterion(Criterion):
     group = "wishes"
 
@@ -354,9 +345,6 @@ class WishCriterion(Criterion):
         if self.wish.kind == "must" and check.confidence >= SURE:
             return self.verdict("fail", 0, f"Missing a must-have: {self.wish.text}", **extra)
         return self.verdict("unknown" if self.wish.kind == "must" else "pass", 0, f"No {self.wish.text}", **extra)
-
-
-# --- general qualities ------------------------------------------------------------------------------------------
 
 
 class Fresh(Criterion):
@@ -394,9 +382,6 @@ class Roomy(Criterion):
         ratio = listing.size_sqft / typical
         value = max(0, min(100, 50 + (ratio - 1) * 125))
         return self.verdict("pass", value, f"{listing.size_sqft:,} sq ft (typical: about {typical:,})")
-
-
-# --- from a wishlist to criteria --------------------------------------------------------------------------------
 
 
 def criteria_for(wishlist: Wishlist) -> list[Criterion]:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from engine.http_client import Blocked, Broken, Gone
 from homes.duplicates import Duplicates
 from homes.listings import Listing, Listings
 from hunt.sources.portal import Portal
@@ -11,7 +12,6 @@ from ranking.appraisals import Appraisals, Sort
 from ranking.cards import card
 from ranking.verdict import Appraisal
 from searches.saved import NotFound, Searches
-from shared.http_client import Blocked, Broken, Gone
 
 
 @dataclass

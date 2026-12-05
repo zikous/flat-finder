@@ -14,6 +14,8 @@ import json
 from dataclasses import dataclass
 
 from assistants.provider import AssistantUnavailable
+from engine.database import Database, now
+from engine.http_client import Blocked, Broken, Gone
 from homes.listings import Listing, Listings, Place
 from hunt.sources.portal import Portal
 from places.geo import Geo
@@ -21,8 +23,6 @@ from places.listing_position import PositionBatcher
 from places.travel import Travel
 from ranking.reading import Reader, Reading
 from searches.wishlist import Destination, Wish
-from shared.database import Database, now
-from shared.http_client import Blocked, Broken, Gone
 
 POSITION_VERSION = "position-1"
 # How expensive each kind of fact is: the appraiser asks for cheaper ones first.
@@ -117,8 +117,6 @@ class Learner:
         else:
             raise KeyError(f"No way to learn '{fact}'")
 
-    # --- the listing's own page ----------------------------------------------------------------------------------
-
     async def _details(self, sheet: FactSheet) -> bool:
         listing = sheet.listing
         if listing.detailed:
@@ -142,8 +140,6 @@ class Learner:
         self.counts["opened"] += 1
         return merged
 
-    # --- where it is ---------------------------------------------------------------------------------------------
-
     async def _position(self, listing: Listing) -> Place:
         key = (listing.place.point.model_dump_json() if listing.place.point else listing.place.outcode) or ""
         cached = self._recall(key, "position", POSITION_VERSION)
@@ -153,8 +149,6 @@ class Learner:
         if place.precision != "unknown":
             self._remember(key, "position", POSITION_VERSION, place.model_dump())
         return place
-
-    # --- what the assistant reads --------------------------------------------------------------------------------
 
     async def read(self, sheet: FactSheet) -> Reading | None:
         """The assistant's reading of the listing's text and photos (cached; spends one reading of the budget)."""
@@ -178,8 +172,6 @@ class Learner:
         self.counts["read"] += 1
         sheet.reading = reading
         return reading
-
-    # --- the durable part ----------------------------------------------------------------------------------------
 
     def _recall(self, listing_hash: str, fact: str, version: str):
         row = self.db.one(

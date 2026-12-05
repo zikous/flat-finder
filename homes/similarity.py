@@ -18,8 +18,6 @@ from dataclasses import dataclass, field
 from homes.listings import MIN_SQFT, Listing
 from places.geometry import Point
 
-# --- how it decides ------------------------------------------------------------------------------------------------
-
 WEIGHTS = {"place": 0.30, "address": 0.20, "rent": 0.20, "text": 0.20, "size": 0.10, "bathrooms": 0.05}
 DECISIVE = ("text", "size")  # signals that can tell two flats in one building apart
 UNDECIDED_CAP = 0.85  # without one of them the score cannot reach "same"
@@ -32,7 +30,6 @@ SAME_SIZE_GAP, FAR_SIZE_GAP = 0.03, 0.15
 TEXT_LOW, TEXT_HIGH = 0.30, 0.85  # the cosine of two ads of one home sits above TEXT_HIGH, of two homes below TEXT_LOW
 MIN_TEXT_WORDS = 25
 
-# --- words ---------------------------------------------------------------------------------------------------------
 
 # Words every ad uses say nothing about which home it is.
 FILLER = frozenset(
@@ -87,9 +84,6 @@ def ramp(value: float, full: float, zero: float) -> float:
     return (zero - value) / (zero - full)
 
 
-# --- what is compared ----------------------------------------------------------------------------------------------
-
-
 @dataclass(frozen=True)
 class Signature:
     """What a listing is reduced to for comparing."""
@@ -125,22 +119,24 @@ class Signature:
 class Comparison:
     score: float  # 0 to 1; 0 when something rules the pair out
     signals: dict[str, float]  # each signal that could be worked out, for explaining a match
-    ruled_out: str = ""  # why, when the pair can't be the same home
     undecided: bool = False  # everything known agrees, but nothing known could tell two flats of a building apart
+
+
+NO_MATCH = Comparison(0, {})
 
 
 def compare(a: Signature, b: Signature) -> Comparison:
     """How likely two listings are the same home."""
     if a.is_room != b.is_room:
-        return Comparison(0, {}, "a room and a whole home")
+        return NO_MATCH
     if a.bedrooms is not None and b.bedrooms is not None and a.bedrooms != b.bedrooms:
-        return Comparison(0, {}, "different number of bedrooms")
+        return NO_MATCH
     km = a.point.km_to(b.point) if a.point and b.point else None
     if km is not None and km > MAX_KM:
-        return Comparison(0, {}, "too far apart")
+        return NO_MATCH
     rent_gap = abs(a.rent - b.rent) / max(a.rent, b.rent) if a.rent and b.rent else None
     if rent_gap is not None and rent_gap > MAX_RENT_GAP:
-        return Comparison(0, {}, "rents too different")
+        return NO_MATCH
 
     signals: dict[str, float] = {}
     if km is not None:
@@ -158,7 +154,7 @@ def compare(a: Signature, b: Signature) -> Comparison:
         signals["bathrooms"] = 1.0 if a.bathrooms == b.bathrooms else 0.0
 
     if not signals:
-        return Comparison(0, {}, "nothing to compare")
+        return NO_MATCH
     total = sum(WEIGHTS[name] for name in signals)
     score = sum(WEIGHTS[name] * value for name, value in signals.items()) / total
     if not any(name in signals for name in DECISIVE):

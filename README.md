@@ -11,38 +11,52 @@ It runs on your own computer, needs no API keys, and uses your existing Claude C
 
 ## How it works
 
-```
-   "1 bed, under £2k, 30 min to King's Cross, balcony"
-                          │
-                          ▼
-              ┌───────────────────────┐
-              │  Understand the ask   │  AI turns it into a search you can tweak on the map
-              └───────────────────────┘
-                          │
-                          ▼
-              ┌───────────────────────┐
-              │  Work out where       │  find the places, draw the areas you can reach
-              └───────────────────────┘  in 30 min, turn them into postcodes
-                          │
-                          ▼
-              ┌───────────────────────┐
-              │  Search the sites     │  Rightmove · OnTheMarket · SpareRoom
-              └───────────────────────┘
-                          │
-                          ▼
-              ┌───────────────────────┐
-              │  Check homes as the   │  1. rent, bedrooms, location
-              │  listings come in     │  2. journey time
-              │                       │  3. AI reads the ad and photos
-              └───────────────────────┘
-                          │
-                          ▼
-              Matches  ·  Maybe  ·  Refused
+A hunt runs as stages that start as soon as the one before has something to hand over, so the first homes are
+being judged while later pages are still loading.
+
+```mermaid
+flowchart TD
+    words([What you want, in your words]) --> wishlist[Wishlist<br/><i>budget, beds, places, wishes</i>]
+    map([Edits on the map]) -.-> wishlist
+    wishlist --> areas[Areas<br/><i>postcode districts, commute reach</i>]
+
+    areas --> rightmove[Rightmove]
+    areas --> otm[OnTheMarket]
+    areas --> spareroom[SpareRoom]
+
+    rightmove & otm & spareroom --> settle{Seen this home<br/>before?}
+    settle -- "yes: on another site<br/>or relisted" --> also([Shown once,<br/>with an Also on link])
+    settle -- "can't tell" --> open[Open its page<br/>to compare text]
+    open -- "same home" --> also
+    open -- "different" --> check
+    settle -- "no" --> check
+
+    subgraph check [Check, cheapest facts first]
+        cheap[Rent, beds, position] --> trip[Journey time]
+        trip --> reading[Page and photos<br/>read by the AI]
+    end
+
+    check -- "a must-have fails" --> refused([Refused, with the reason])
+    check -- "all checked" --> score[Score]
+    score --> match([Match])
+    score --> maybe([Maybe])
 ```
 
-Homes go through the checks cheapest first and drop out as soon as one rules them out. A flat that's £400 over
-budget is gone instantly, so the slow AI step is only spent on homes worth a proper look. Every refused home
-still tells you why. If two sites list the same home, you can see both ads together.
+- **Understands you.** Plain English becomes a wishlist you can edit on the map. Missing details become questions,
+  and limits have a tolerance, so a home slightly over budget is a "maybe", not gone.
+- **Searches where you mean.** Places and drawn areas become postcode districts. A commute limit becomes the real
+  area you can reach in that time, not a circle.
+- **Reads three sites at once.** Rightmove, OnTheMarket and SpareRoom, politely: rate limited, cached, retried.
+  A site that blocks the app is reported, never worked around. Homes that disappear are marked "no longer listed".
+- **Spots repeats.** A local check with no AI compares position, address, rent, size and how alike the
+  descriptions are. The same home on two sites, or relisted, is appraised once and shown with an "Also on" link.
+  If two look alike but one lacks the text to be sure, its page is opened to settle it.
+- **Checks cheapest first.** Each criterion asks only for the facts it needs: position, then journey time, then
+  the full page, and the AI reading of text and photos last. A fact is learned once and kept. A home that fails a
+  must-have is dropped before anything expensive is spent on it, and the AI only reads homes worth it.
+- **Tells you why.** Every home is a match, a maybe or refused, with plain reasons.
+- **Keeps learning and watching.** Saved and hidden homes steer the AI. A watch repeats the hunt and alerts you to
+  new matches and price drops.
 
 ## What it talks to
 
@@ -57,9 +71,6 @@ The listing sites and map services work without API keys.
 | Outlines of neighbourhoods ("all of Shoreditch") | [Nominatim](https://nominatim.openstreetmap.org), with [ONS ward boundaries](https://geoportal.statistics.gov.uk) as a fallback |
 | The map | [OpenFreeMap](https://openfreemap.org) tiles, drawn with MapLibre |
 | The AI part | the [Claude Code](https://claude.com/claude-code) or Codex CLI you already have on your machine |
-
-The AI is used twice: once to turn your request into a search, and once per promising home to read the
-description and look at the photos (things like "balcony", "lots of light", "not ground floor").
 
 ## Running it
 
@@ -81,12 +92,11 @@ Then open http://localhost:8765.
 
 Everything is saved in `~/.flat-finder`.
 
-It also exposes an MCP server at `http://localhost:8765/mcp`, so Claude Code or Codex can run searches for you.
-
 ## Under the hood
 
-Python (FastAPI, SQLite) for the backend, Svelte for the web app. The job queue lives in SQLite, so if you close the app
-mid-hunt, it queues that hunt again the next time you open it.
+Python (FastAPI, SQLite) and Svelte. Folders: `searches`, `hunt`, `homes`, `places`, `ranking`, `assistants`,
+`engine` (database, limits, job queue, server). Hunts run on a queue stored in SQLite, so an interrupted one
+resumes when you reopen the app.
 
 ## Heads up
 
