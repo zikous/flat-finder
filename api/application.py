@@ -18,6 +18,7 @@ from hunt.sources.ohana import Ohana
 from hunt.sources.onthemarket import OnTheMarket
 from hunt.sources.portal import Portal
 from hunt.sources.rightmove import Rightmove
+from hunt.sources.roomi import Roomi
 from hunt.sources.roomrs import Roomrs
 from hunt.sources.spareroom import SpareRoom
 from hunt.sources.streeteasy import StreetEasy
@@ -56,6 +57,7 @@ class Application:
             Roomrs(self.http),
             Aya(self.http),
             Ohana(self.http),
+            Roomi(self.http),
         ]
         searches = Searches(self.db)
         appraisals = Appraisals(self.db)
