@@ -277,6 +277,7 @@
                 selected={open}
                 {drawing}
                 fitKey={`${mode}:${verdicts.join()}:${savedOnly}`}
+                city={draft?.wishlist.city ?? "london"}
                 onSelect={openListing}
                 onCancelDraw={() => (drawing = null)}
                 onDrawn={(geometry) => {

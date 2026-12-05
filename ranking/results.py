@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from homes.duplicates import Duplicates
 from homes.listings import Listing, Listings
 from hunt.sources.portal import Portal
+from places.cities import city as city_named
 from ranking.appraisals import Appraisals, Sort
 from ranking.cards import card
 from ranking.verdict import Appraisal
@@ -49,8 +50,8 @@ class Results:
 
     def near_misses(self, search_id: int) -> list[dict]:
         """Which limits, raised a little, would let refused homes through, and how many."""
-        self.searches.get(search_id)
-        return self.appraisals.near_misses(search_id)
+        wishlist = self.searches.get(search_id).wishlist
+        return self.appraisals.near_misses(search_id, city_named(wishlist.city if wishlist else None).currency)
 
     def _cards(self, rows: list[dict]) -> list[dict]:
         keys = [row["listing_key"] for row in rows]

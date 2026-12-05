@@ -13,6 +13,7 @@ from apscheduler.triggers.interval import IntervalTrigger
 
 from hunt.alerts import Alerts
 from hunt.queue import Job, Jobs
+from places.cities import city as city_named
 from searches.saved import Searches
 from utils.database import Database, now
 
@@ -101,8 +102,11 @@ class Watcher:
             return
         for key in job.result.get("new_matches", []):
             self.alerts.add(search_id, "new_match", f"New match: {self.listing_title(key)}", key)
+        wishlist = self.searches.get(search_id).wishlist
+        money = city_named(wishlist.city if wishlist else None).money
         for key, old, new in job.result.get("price_drops", []):
-            self.alerts.add(search_id, "price_drop", f"Price drop £{old:,} → £{new:,}: {self.listing_title(key)}", key)
+            title = self.listing_title(key)
+            self.alerts.add(search_id, "price_drop", f"Price drop {money(old)} → {money(new)}: {title}", key)
 
 
 def _within_hours(start: str | None, end: str | None) -> bool:

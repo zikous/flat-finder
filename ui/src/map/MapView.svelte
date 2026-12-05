@@ -6,7 +6,8 @@
     import { TerraDraw, TerraDrawCircleMode, TerraDrawPolygonMode } from "terra-draw";
     import { TerraDrawMapLibreGLAdapter } from "terra-draw-maplibre-gl-adapter";
     import { onDestroy, onMount } from "svelte";
-    import type { Card, Destination, Zone } from "../connection/types";
+    import type { Card, City, Destination, Zone } from "../connection/types";
+    import { CITIES } from "../presentation";
     import { circle, clip } from "./shapes";
 
     let {
@@ -17,6 +18,7 @@
         selected = null,
         drawing = null,
         fitKey = "",
+        city = "london",
         onSelect,
         onDrawn,
         onCancelDraw,
@@ -28,6 +30,7 @@
         selected?: string | null;
         drawing?: { avoid: boolean; shape: "polygon" | "circle"; label?: string } | null; // label: the area cut into
         fitKey?: string; // when it changes (another tab), the map frames the new homes again
+        city?: City; // with nothing to frame yet, the map shows this city
         onSelect: (key: string) => void;
         onDrawn?: (geometry: GeoJSON.Geometry, avoid: boolean) => void;
         onCancelDraw?: () => void;
@@ -68,6 +71,7 @@
     let ready = $state(false);
     let framed = false;
     let lastFitKey: string | null = null;
+    let shownCity: City = "london"; // the map opens on the whole UK, as it always has; another city is flown to
     let firstFrame = true; // the very first framing is instant; every later move glides
     const GLIDE = 700;
     let placeMarkers: maplibregl.Marker[] = [];
@@ -291,7 +295,7 @@
             });
 
         // Another view (or filter) frames its own content again.
-        if (fitKey !== lastFitKey) {
+        if (fitKey !== lastFitKey || city !== shownCity) {
             lastFitKey = fitKey;
             framed = false;
         }
@@ -345,7 +349,15 @@
                 extendWith(bounds, (feature.geometry as GeoJSON.Polygon).coordinates);
             destinations.forEach((place) => place.point && bounds.extend([place.point.lon, place.point.lat]));
         }
-        if (bounds.isEmpty()) return;
+        if (bounds.isEmpty()) {
+            if (city !== shownCity) {
+                const { centre, zoom } = CITIES[city];
+                map!.jumpTo({ center: centre, zoom });
+                shownCity = city;
+            }
+            return;
+        }
+        shownCity = city;
         map!.fitBounds(bounds, { padding: 60, maxZoom: 14, duration: firstFrame ? 0 : GLIDE });
         firstFrame = false;
         framed = placed.length > 0;

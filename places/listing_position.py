@@ -3,6 +3,7 @@
 import asyncio
 
 from homes.listings import Listing, Place
+from places.cities import city_at
 from places.geo import Geo
 
 BATCH_WAIT_SECONDS = 0.15
@@ -17,6 +18,8 @@ class PositionBatcher:
         self._timer: asyncio.TimerHandle | None = None
 
     async def place(self, listing: Listing) -> Place:
+        if listing.place.point is not None and not city_at(listing.place.point).uk:
+            return listing.place  # postcodes.io knows only the UK; the portal's position is all there is
         if listing.place.point is None:
             if listing.place.outcode:
                 found = await self.geo.locate(listing.place.outcode)

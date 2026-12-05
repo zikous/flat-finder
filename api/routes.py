@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from sse_starlette import EventSourceResponse
 
 from api.application import Application
+from places.cities import CityName
 from searches.wishlist import Wishlist
 
 # Every route is `async`: they all run on the event loop, the one thread the database connection is used from.
@@ -104,13 +105,13 @@ async def edit_wishlist(app: App, search_id: int, body: Wishlist):
 
 
 @router.get("/areas")
-async def find_area(app: App, q: str = Query(min_length=2, max_length=120)):
-    return await app.places.find_area(q)
+async def find_area(app: App, q: str = Query(min_length=2, max_length=120), city: CityName = "london"):
+    return await app.places.find_area(q, city)
 
 
 @router.get("/places")
-async def suggest_place(app: App, q: str = Query(min_length=2, max_length=120)):
-    return await app.places.suggest_place(q)
+async def suggest_place(app: App, q: str = Query(min_length=2, max_length=120), city: CityName = "london"):
+    return await app.places.suggest_place(q, city)
 
 
 @router.post("/searches/{search_id}/hunt")

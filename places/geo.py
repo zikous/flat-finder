@@ -1,9 +1,11 @@
-"""Where things are in the UK, from free open data (no keys).
+"""Where things are, from free open data (no keys). Every lookup stays inside the search's city.
 
 - postcodes.io: postcodes and outcodes, reverse lookups (one at a time or 100 at once), outcodes near a point
 - Photon (komoot, OpenStreetMap): free text, streets and stations; also the place suggestions in the web app
 - Nominatim (OpenStreetMap): fallback for free text, and the outline of a named area ("Hackney", "Leeds")
 - ONS ward boundaries (Open Government Licence): neighbourhoods OpenStreetMap only has as a point ("Pimlico")
+
+postcodes.io and the ONS wards are UK-only, so they are used only for a UK city.
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ from shapely.geometry import shape
 from shapely.ops import unary_union
 from shapely.prepared import prep
 
+from places.cities import LONDON, City
 from places.geometry import Point, Precision
 from utils.database import Database, now
 from utils.http_client import Blocked, Broken, Gone, Limit, SmartClient
@@ -33,9 +36,13 @@ ONS_WARDS = (
     "https://services1.arcgis.com/ESMARspQHYMw9BZ9/arcgis/rest/services/"
     "Wards_December_2024_Boundaries_UK_BGC/FeatureServer/0/query"
 )
-UK_BBOX = (-8.65, 49.86, 1.77, 60.86)  # west, south, east, north
 WARD_SEARCH_DEGREES = 0.05  # about 5 km: wards further than this from the place are namesakes
 NEIGHBOURHOOD_DEGREES = 0.018  # about 1.5 km north-south (a little less east-west, fine at UK latitudes)
+
+def _key(kind: str, query: str, city: City) -> str:
+    """Cache key; London keeps the keys it had before there were other cities."""
+    return f"{kind}:{query}" if city is LONDON else f"{kind}:{city.name}:{query}"
+
 
 FULL_POSTCODE = re.compile(r"\b([A-Z]{1,2}\d[A-Z\d]?)\s*(\d[A-Z]{2})\b", re.I)
 OUTCODE = re.compile(r"^\s*([A-Z]{1,2}\d[A-Z\d]?)\s*$", re.I)
@@ -67,42 +74,44 @@ class Geo:
         self.http = http
         self.db = db
 
-    async def locate(self, query: str) -> Located | None:
-        """Where a place, street, station or postcode is. None if it cannot be found in the UK."""
+    async def locate(self, query: str, city: City = LONDON) -> Located | None:
+        """Where a place, street, station or postcode is. None if it cannot be found in the city."""
         query = query.strip()
         if not query:
             return None
-        cache_key = "locate:" + query.lower()
+        cache_key = _key("locate", query.lower(), city)
         cached = self._cached(cache_key)
         if cached is not None:
             return Located.model_validate(cached) if cached else None
 
-        found = await self._locate_uncached(query)
+        found = await self._locate_uncached(query, city)
         self._remember(cache_key, found.model_dump() if found else {})
         return found
 
-    async def _locate_uncached(self, query: str) -> Located | None:
-        postcode = FULL_POSTCODE.search(query)
-        if postcode:
-            found = await self._postcode("".join(postcode.groups()))
-            if found:
-                return found
-        outcode = OUTCODE.match(query)
-        if outcode:
-            found = await self._outcode(outcode.group(1))
-            if found:
-                return found
-        suggestions = await self.suggest(query, limit=1)
+    async def _locate_uncached(self, query: str, city: City) -> Located | None:
+        if city.uk:
+            postcode = FULL_POSTCODE.search(query)
+            if postcode:
+                found = await self._postcode("".join(postcode.groups()))
+                if found:
+                    return found
+            outcode = OUTCODE.match(query)
+            if outcode:
+                found = await self._outcode(outcode.group(1))
+                if found:
+                    return found
+        suggestions = await self.suggest(query, limit=1, city=city)
         if suggestions:
             best = suggestions[0]
-            return await self._with_postcode_area(Located(point=best.point, precision="street", label=best.label))
-        return await self._nominatim(query)
+            found = Located(point=best.point, precision="street", label=best.label)
+            return await self._with_postcode_area(found) if city.uk else found
+        return await self._nominatim(query, city)
 
-    async def suggest(self, query: str, limit: int = 6) -> list[Suggestion]:
-        """Places in the UK matching what the renter is typing (Photon)."""
+    async def suggest(self, query: str, limit: int = 6, city: City = LONDON) -> list[Suggestion]:
+        """Places in the city matching what the renter is typing (Photon)."""
         if len(query.strip()) < 2:
             return []
-        params = {"q": query, "limit": limit, "lang": "en", "bbox": ",".join(map(str, UK_BBOX))}
+        params = {"q": query, "limit": limit, "lang": "en", "bbox": ",".join(map(str, city.bbox))}
         try:
             response = await self.http.get(PHOTON, params=params, cache_for=7 * 86400, limit=PHOTON_LIMIT)
             features = response.json().get("features") or []
@@ -127,8 +136,8 @@ class Geo:
             )
         return suggestions
 
-    async def _nominatim(self, query: str) -> Located | None:
-        params = {"q": query, "format": "jsonv2", "limit": 1, "countrycodes": "gb"}
+    async def _nominatim(self, query: str, city: City) -> Located | None:
+        params = {"q": query, "format": "jsonv2", "limit": 1, "countrycodes": city.country, **_inside(city)}
         try:
             response = await self.http.get(NOMINATIM, params=params, cache_for=30 * 86400, limit=NOMINATIM_LIMIT)
             matches = response.json()
@@ -137,7 +146,8 @@ class Geo:
         if not matches:
             return None
         point = Point(lat=float(matches[0]["lat"]), lon=float(matches[0]["lon"]))
-        return await self._with_postcode_area(Located(point=point, precision="area", label=query))
+        found = Located(point=point, precision="area", label=query)
+        return await self._with_postcode_area(found) if city.uk else found
 
     async def _postcode(self, postcode: str) -> Located | None:
         data = await self._postcodes_get(f"/postcodes/{postcode}")
@@ -217,19 +227,20 @@ class Geo:
         except (Blocked, Broken):
             return None
 
-    async def area(self, name: str) -> dict | None:
-        """The real shape of a named area: its OpenStreetMap boundary (boroughs, towns), else the ONS wards
-        named after it near where it is (Pimlico = Pimlico North + Pimlico South), else the ward it sits in.
+    async def area(self, name: str, city: City = LONDON) -> dict | None:
+        """The real shape of a named area: its OpenStreetMap boundary (boroughs, towns), else (in the UK) the ONS
+        wards named after it near where it is (Pimlico = Pimlico North + Pimlico South), else the ward it sits in.
         A circle is only the last resort."""
-        outline = await self.outline(name)
+        outline = await self.outline(name, city)
         if outline:
             return outline
-        found = await self.locate(name)
+        found = await self.locate(name, city)
         if found is None:
             return None
-        wards = await self._wards(name.split(",")[0].strip(), found.point)
-        if wards:
-            return wards
+        if city.uk:
+            wards = await self._wards(name.split(",")[0].strip(), found.point)
+            if wards:
+                return wards
         return ShapelyPoint(found.point.lon, found.point.lat).buffer(NEIGHBOURHOOD_DEGREES).__geo_interface__
 
     async def _wards(self, name: str, near: Point) -> dict | None:
@@ -265,9 +276,9 @@ class Geo:
         self._remember(cache_key, shape_found or {})
         return shape_found
 
-    async def outline(self, name: str) -> dict | None:
-        """The boundary of a named area ("Hackney", "Didsbury", "Leeds") as GeoJSON, from OpenStreetMap."""
-        cache_key = "outline:" + name.strip().lower()
+    async def outline(self, name: str, city: City = LONDON) -> dict | None:
+        """The boundary of a named area ("Hackney", "Didsbury", "Williamsburg") as GeoJSON, from OpenStreetMap."""
+        cache_key = _key("outline", name.strip().lower(), city)
         cached = self._cached(cache_key)
         if cached is not None:
             return cached or None
@@ -275,7 +286,8 @@ class Geo:
         params = {
             "q": name,
             "format": "jsonv2",
-            "countrycodes": "gb",
+            "countrycodes": city.country,
+            **_inside(city),
             "polygon_geojson": 1,
             "polygon_threshold": 0.0005,  # simplified to about 50 m: plenty for "is this home inside?"
             "limit": 5,
@@ -306,3 +318,11 @@ class Geo:
         self.db.execute(
             "INSERT OR REPLACE INTO geocache(query, data, ts) VALUES(?, ?, ?)", (key, json.dumps(data), now())
         )
+
+
+def _inside(city: City) -> dict:
+    """Nominatim parameters keeping matches inside the city's box (the UK is a whole country: no box needed)."""
+    if city.uk:
+        return {}
+    west, south, east, north = city.bbox
+    return {"viewbox": f"{west},{north},{east},{south}", "bounded": 1}

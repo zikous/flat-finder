@@ -8,6 +8,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from places.cities import CityName, city
 from places.geometry import Point
 from places.travel import Mode
 
@@ -24,8 +25,8 @@ def slug(text: str) -> str:
 
 
 class Budget(BaseModel):
-    max: int | None = Field(default=None, description="Highest rent in GBP per calendar month")
-    min: int | None = Field(default=None, description="Lowest rent in GBP per calendar month, rarely given")
+    max: int | None = Field(default=None, description="Highest rent per calendar month, in the city's currency")
+    min: int | None = Field(default=None, description="Lowest rent per calendar month, rarely given")
     tolerance_pct: float = Field(default=5, description="How far over `max` is still shown, as a 'maybe'")
 
 
@@ -86,6 +87,7 @@ class Wish(BaseModel):
 
 
 class Wishlist(BaseModel):
+    city: CityName = Field(default="london", description="Where to search: london, or nyc for New York City")
     budget: Budget = Budget()
     bedrooms: Bedrooms = Bedrooms()
     kinds: list[HomeKind] = Field(default=[], description="Empty means any kind of home")
@@ -126,7 +128,10 @@ class Wishlist(BaseModel):
                 Question(
                     id="budget-min",
                     field="budget.min",
-                    text=f"Your minimum (£{self.budget.min:,}) is above your maximum. What minimum did you mean?",
+                    text=(
+                        f"Your minimum ({city(self.city).money(self.budget.min)}) is above your maximum. "
+                        "What minimum did you mean?"
+                    ),
                     why="A minimum above the maximum matches nothing.",
                     kind="number",
                     blocking=True,

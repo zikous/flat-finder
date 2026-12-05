@@ -1,6 +1,6 @@
 <script lang="ts">
     import type { Card } from "../connection/types";
-    import { money, portalName, VERDICTS } from "../presentation";
+    import { money, portalCity, portalName, VERDICTS } from "../presentation";
 
     import ListingActions from "./ListingActions.svelte";
 
@@ -51,7 +51,9 @@
             <span class="badge {card.verdict}">
                 {VERDICTS[card.verdict]} · {Math.round(card.score)}
             </span>
-            <span class="price num">{money(card.rent_pcm)}<span class="small muted"> /month</span></span>
+            <span class="price num">
+                {money(card.rent_pcm, portalCity(card.portal))}<span class="small muted"> /month</span>
+            </span>
         </span>
         <span class="title">{card.title || card.address}</span>
         <span class="small muted">
@@ -59,7 +61,9 @@
         </span>
         <span class="headline small">{card.headline}</span>
         {#each card.travel as line}<span class="small">{line}</span>{/each}
-        {#if card.price_drop}<span class="pill match small">Price down {money(card.price_drop)}</span>{/if}
+        {#if card.price_drop}<span class="pill match small">
+                Price down {money(card.price_drop, portalCity(card.portal))}
+            </span>{/if}
         {#if !card.complete}<span class="pill small">Not fully checked</span>{/if}
         {#if card.removed}<span class="pill alert small">No longer listed</span>{/if}
     </button>
@@ -70,7 +74,7 @@
                 {i ? "·" : ""}
                 <a href={other.url} target="_blank" rel="noopener noreferrer">
                     {portalName(other.portal)}{#if other.rent_pcm && other.rent_pcm !== card.rent_pcm}
-                        {" "}{money(other.rent_pcm)}{/if}
+                        {" "}{money(other.rent_pcm, portalCity(other.portal))}{/if}
                 </a>
             {/each}
         </p>

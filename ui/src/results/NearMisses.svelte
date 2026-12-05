@@ -4,7 +4,8 @@
 
     let { misses, onRaise }: { misses: NearMiss[]; onRaise: (miss: NearMiss, by: number) => void } = $props();
 
-    const amount = (by: number, unit: NearMiss["unit"]) => (unit === "£" ? `£${by}` : `${by} ${unit}`);
+    const amount = (by: number, unit: NearMiss["unit"]) =>
+        unit === "min" || unit === "km" ? `${by} ${unit}` : `${unit}${by}`; // else a currency symbol
 </script>
 
 <div class="near-misses">

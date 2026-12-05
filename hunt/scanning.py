@@ -22,11 +22,11 @@ def portal_progress(portal: Portal, areas: list[str]) -> dict:
 
 
 async def scan_area(
-    portal: Portal, outcode: str, filters: ScanFilters, state: dict, publish: Callable[[], None]
+    portal: Portal, area: str, filters: ScanFilters, state: dict, publish: Callable[[], None]
 ) -> AsyncIterator[Listing]:
     reached_end = False
     try:
-        async for page in portal.scan(filters, outcode):
+        async for page in portal.scan(filters, area):
             for found in page.listings:
                 yield found
             state["found"] += len(page.listings)

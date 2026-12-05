@@ -17,7 +17,7 @@ from homes.duplicates import Duplicates
 from homes.listings import Listing, Listings
 from hunt.areas import search_areas
 from hunt.scanning import portal_progress, scan_area
-from hunt.sources.portal import Portal, ScanFilters
+from hunt.sources.portal import CITYWIDE, Portal, ScanFilters
 from places.geo import Geo
 from places.travel import Travel
 from ranking.appraisals import Appraisals
@@ -126,10 +126,11 @@ class Hunter:
             homes=wishlist.wants_homes(),
             rooms=wishlist.rooms,
         )
-        portals = [portal for portal in self.portals if portal.supports(filters)]
+        portals = [portal for portal in self.portals if portal.city == wishlist.city and portal.supports(filters)]
+        scanned = {portal.name: [CITYWIDE] if portal.citywide else areas for portal in portals}
         progress["areas"] = areas
         progress["stage"] = "scanning"
-        progress["portals"] = {p.name: portal_progress(p, areas) for p in portals}
+        progress["portals"] = {p.name: portal_progress(p, scanned[p.name]) for p in portals}
         publish()
 
         detail_pages_left = SETTLE_PAGES
@@ -145,9 +146,9 @@ class Hunter:
         async def appraise_arrivals() -> None:
             listings = stream.merge(
                 *(
-                    scan_area(portal, outcode, filters, progress["portals"][portal.name], publish)
+                    scan_area(portal, area, filters, progress["portals"][portal.name], publish)
                     for portal in portals
-                    for outcode in areas
+                    for area in scanned[portal.name]
                 )
             )
             settled = listings | pipe.map(settle, task_limit=SETTLING)
