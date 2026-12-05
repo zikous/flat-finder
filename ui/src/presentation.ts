@@ -14,6 +14,7 @@ const PORTAL_CITY: Record<string, City> = {
     streeteasy: "nyc",
     roomrs: "nyc",
     aya: "nyc",
+    ohana: "nyc",
 };
 export const portalCity = (portal: string): City => PORTAL_CITY[portal] ?? "london";
 
@@ -44,4 +45,5 @@ export const PORTALS: Record<string, string> = {
     streeteasy: "StreetEasy",
     roomrs: "Roomrs",
     aya: "Aya",
+    ohana: "Ohana",
 };
