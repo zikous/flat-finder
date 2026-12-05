@@ -66,6 +66,7 @@ The listing sites and map services work without API keys.
 | --- | --- |
 | Listings | [Rightmove](https://www.rightmove.co.uk), [OnTheMarket](https://www.onthemarket.com), [SpareRoom](https://www.spareroom.co.uk) (their public pages) |
 | New York listings | [StreetEasy](https://streeteasy.com) (whole homes, its public pages) |
+| New York listings | [Roomrs](https://www.roomrs.com) (furnished rooms; its public pages) |
 | Travel times, and "where can I get to in 30 min" areas | [Transitous](https://transitous.org) (public transport and cycling routes; walking times are estimated) |
 | Postcodes, and which postcode areas to search | [postcodes.io](https://postcodes.io) |
 | Finding a place as you type | [Photon](https://photon.komoot.io) (OpenStreetMap) |
