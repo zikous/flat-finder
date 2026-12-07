@@ -336,15 +336,14 @@
     }
 
     function frame() {
-        // Frame the homes being shown; with none yet, frame the search area (places, circles, drawn areas).
+        // Frame the search area (places, their reach, drawn areas) together with any homes being shown,
+        // so the distance zone is always in view.
         const bounds = new maplibregl.LngLatBounds();
-        if (placed.length) {
-            placed.forEach((home) => bounds.extend([home.point!.lon, home.point!.lat]));
-        } else {
-            for (const feature of zonesData().features)
+        for (const feature of zonesData().features)
+            if (!(feature.properties as any)?.avoid)
                 extendWith(bounds, (feature.geometry as GeoJSON.Polygon).coordinates);
-            destinations.forEach((place) => place.point && bounds.extend([place.point.lon, place.point.lat]));
-        }
+        destinations.forEach((place) => place.point && bounds.extend([place.point.lon, place.point.lat]));
+        placed.forEach((home) => bounds.extend([home.point!.lon, home.point!.lat]));
         if (bounds.isEmpty()) return;
         map!.fitBounds(bounds, { padding: 60, maxZoom: 14, duration: firstFrame ? 0 : GLIDE });
         firstFrame = false;
