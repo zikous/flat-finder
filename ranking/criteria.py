@@ -1,14 +1,12 @@
-"""Criteria: one class per thing the renter cares about. Each knows which facts it needs and how to judge them.
+"""Criteria: the things a renter cares about, each able to judge a listing from its dossier.
 
-Facts are named by plain strings (the appraisal module produces them):
-    "listing"          the listing as currently known (always there; richer once "details" is learned)
-    "details"          its own page has been read (full text, all photos, size, exact availability)
-    "position"         where it is (market.listing.Place)
-    "trip:<id>"        travel to destination <id> (places.travel.Trip)
-    "wish:<id>"        what the assistant found about wish <id> (WishCheck)
+A criterion says which facts it `needs` (so the appraiser can find them out, cheapest first), judges the dossier
+(`judge` returns None while what is known is not yet enough to decide), and says how high it could still score
+(`best_case`) so listings that can no longer reach the shortlist are left alone.
 
-`judge` returns None while the facts known so far can't decide. `best_case` is the highest value (0-100) the
-criterion could still give, used to skip listings that can no longer reach the shortlist.
+`criteria_for` turns a wishlist into criteria and shares the score between them: price, location, how well the home
+fits the request, the wishes, freshness and size. Criteria with no weight are filters: they rule homes out but
+do not change the score of the rest.
 """
 
 from __future__ import annotations
@@ -16,69 +14,43 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from datetime import date, datetime, timezone
-from typing import Literal
 
-from pydantic import BaseModel, Field
-
-from homes.listings import MIN_SQFT, Listing, Place
+from homes.listings import MIN_SQFT
 from places.geometry import Point, Zones
-from places.travel import Travel, Trip
-from searches.wishlist import Destination, Wish, Wishlist, Zone
+from places.travel import Travel
+from ranking.appraisal import Group, Judgement, Outcome
+from ranking.dossier import PAGE, PLACE, READING, Dossier, Fact, trip_to
+from ranking.reading import Check, Reading
+from searches.wishlist import Destination, Wish, WishKind, Wishlist, Zone
 
-Outcome = Literal["pass", "stretch", "fail", "unknown"]
-Group = Literal["price", "location", "wishes", "freshness", "size", "filters"]
-
-# How much each group counts towards the score. Groups a wishlist doesn't use simply drop out.
-GROUP_WEIGHTS = {"price": 25, "location": 25, "wishes": 35, "freshness": 10, "size": 5, "filters": 0}
+# How the score is shared between the groups. A group the wishlist does not use leaves the others to share it.
+PRICE, LOCATION, FIT, WISHES, FRESHNESS, SIZE = 25, 25, 10, 30, 5, 5
 # How sure we are of a distance, by how precisely the home is placed.
-PRECISION_CONFIDENCE = {"exact": 1.0, "street": 0.9, "outcode": 0.5, "area": 0.4, "unknown": 0.0}
-SURE = 0.7  # a must-have / deal-breaker only rejects a listing when the assistant is at least this sure
-
-
-class WishCheck(BaseModel):
-    """What the assistant found about one wish in one listing."""
-
-    wish_id: str
-    status: Literal["met", "unmet", "unknown"]
-    confidence: float = Field(ge=0, le=1, description="0.9 explicit, 0.6 strongly implied, 0.3 weak hint")
-    source: Literal["text", "photo", "none"] = "none"
-    evidence: str = Field(default="", description="A word-for-word quote, or 'photo N: what is visible'")
-    photo: int | None = Field(default=None, description="Photo number when the evidence is a photo")
-
-
-class Judgement(BaseModel):
-    criterion: str
-    label: str
-    group: Group
-    outcome: Outcome
-    value: float = 0  # 0-100
-    confidence: float = 1
-    reason: str = ""
-    evidence: str = ""
-    photo: int | None = None
-    hard: bool = False
-    raise_by: float | None = None  # a failed limit: how much more it would take for this home to stop failing
+SURE_OF_PLACE = {"exact": 1.0, "street": 0.9, "outcode": 0.5, "area": 0.4, "unknown": 0.0}
+SURE = 0.7  # a must-have or a deal-breaker only rules a home out when the assistant is at least this sure
 
 
 class Criterion:
     id = ""
     label = ""
     group: Group = "filters"
-    hard = True
-    needs: tuple[str, ...] = ("listing",)
-    share = 1.0  # share of the group's weight, set when the wishlist is turned into criteria
+    hard = True  # when it fails, the home is ruled out
+    needs: tuple[Fact, ...] = ()
 
-    def judge(self, known: dict) -> Judgement | None:
+    def __init__(self, weight: float = 0):
+        self.weight = weight
+
+    def judge(self, dossier: Dossier) -> Judgement | None:
         raise NotImplementedError
 
-    def best_case(self, known: dict) -> float:
+    def best_case(self, dossier: Dossier) -> float:
+        """The highest value (0-100) this criterion could still give."""
         return 100
 
-    def missing(self, known: dict) -> str | None:
-        """The next fact this criterion needs, or None if it has all it asked for."""
-        return next((fact for fact in self.needs if fact not in known), None)
+    def next_need(self, dossier: Dossier) -> Fact | None:
+        return next((fact for fact in self.needs if not dossier.knows(fact)), None)
 
-    def verdict(self, outcome: Outcome, value: float, reason: str, **extra) -> Judgement:
+    def judgement(self, outcome: Outcome, value: float, reason: str, **more) -> Judgement:
         return Judgement(
             criterion=self.id,
             label=self.label,
@@ -87,53 +59,50 @@ class Criterion:
             value=round(value, 1),
             reason=reason,
             hard=self.hard,
-            **extra,
+            **more,
         )
 
+    def unknown(self, reason: str, **more) -> Judgement:
+        return self.judgement("unknown", 50, reason, **{"confidence": 0, **more})
 
-def _raise_to_fit(value: float, limit: float, tolerance: float, places: int = 0) -> float:
-    """How much to raise `limit` so that `value` is no longer over it, counting the tolerance (rounded up)."""
-    step = 10**-places
-    return round(math.ceil((value / (1 + tolerance) - limit) / step) * step, places)
+
+# --- Money ---
 
 
 class Budget(Criterion):
     group = "price"
 
-    def __init__(self, low: int | None, high: int, tolerance_pct: float):
+    def __init__(self, low: int | None, high: int, tolerance_pct: float, weight: float):
+        super().__init__(weight)
         self.id, self.label = "budget", f"Up to £{high:,} a month"
         self.low, self.high, self.tolerance = low, high, tolerance_pct / 100
 
-    def judge(self, known: dict) -> Judgement:
-        rent = known["listing"].rent_pcm
-        if rent is None:
-            return self.verdict("fail", 0, "No rent listed")
-        if self.low and rent < self.low:
-            return self.verdict("fail", 0, f"£{rent:,} is under your £{self.low:,} minimum")
+    def judge(self, dossier: Dossier) -> Judgement:
+        rent = dossier.listing.rent_pcm
         limit = self.high * (1 + self.tolerance)
+        if rent is None:
+            return self.judgement("fail", 0, "No rent listed")
+        if self.low and rent < self.low:
+            return self.judgement("fail", 0, f"£{rent:,} is under your £{self.low:,} minimum")
         if rent > limit:
-            return self.verdict(
-                "fail",
-                0,
-                f"£{rent:,} is over your £{self.high:,} budget",
-                raise_by=_raise_to_fit(rent, self.high, self.tolerance),
+            return self.judgement(
+                "fail", 0, f"£{rent:,} is over your £{self.high:,} budget", raise_by=_raise_to_fit(rent, self)
             )
         ratio = rent / self.high
-        if ratio <= 0.75:
-            value = 100
-        elif ratio <= 1:
-            value = 100 - (ratio - 0.75) / 0.25 * 50
-        else:
-            value = 50 * (limit - rent) / (limit - self.high)
         if rent > self.high:
-            return self.verdict("stretch", value, f"£{rent - self.high:,} over your budget (within tolerance)")
-        return self.verdict("pass", value, f"£{rent:,} a month, £{self.high - rent:,} under budget")
+            value = 50 * (limit - rent) / (limit - self.high)
+            return self.judgement("stretch", value, f"£{rent - self.high:,} over your budget (within tolerance)")
+        value = 100 if ratio <= 0.75 else 100 - (ratio - 0.75) / 0.25 * 50
+        return self.judgement("pass", value, f"£{rent:,} a month, £{self.high - rent:,} under budget")
 
 
-class BedroomCount(Criterion):
+# --- The home itself, as the portal describes it ---
+
+
+class Bedrooms(Criterion):
     def __init__(self, low: int | None, high: int | None):
-        self.id = "bedrooms"
-        self.low, self.high = low, high
+        super().__init__()
+        self.id, self.low, self.high = "bedrooms", low, high
         if low is not None and high is not None and low != high:
             self.label = f"{low} to {high} bedrooms"
         elif low is not None:
@@ -141,18 +110,16 @@ class BedroomCount(Criterion):
         else:
             self.label = f"At most {high} bedrooms"
 
-    def judge(self, known: dict) -> Judgement:
-        listing: Listing = known["listing"]
-        beds = listing.bedrooms
-        if beds is None and listing.kind == "studio":
-            beds = 0
-        if beds is None:
-            return self.verdict("unknown", 50, "Bedrooms not stated", confidence=0)
-        if self.low is not None and beds < self.low:
-            return self.verdict("fail", 0, f"{beds} bedroom(s), you want at least {self.low}")
-        if self.high is not None and beds > self.high:
-            return self.verdict("fail", 0, f"{beds} bedrooms, you want at most {self.high}")
-        return self.verdict("pass", 100, f"{beds} bedroom(s)")
+    def judge(self, dossier: Dossier) -> Judgement:
+        listing = dossier.listing
+        count = 0 if listing.bedrooms is None and listing.kind == "studio" else listing.bedrooms
+        if count is None:
+            return self.unknown("Bedrooms not stated")
+        if self.low is not None and count < self.low:
+            return self.judgement("fail", 0, f"{count} bedroom(s), you want at least {self.low}")
+        if self.high is not None and count > self.high:
+            return self.judgement("fail", 0, f"{count} bedrooms, you want at most {self.high}")
+        return self.judgement("pass", 100, f"{count} bedroom(s)")
 
 
 KIND_WORDS = {
@@ -167,282 +134,333 @@ class HomeKind(Criterion):
     """The kinds chosen add up: "flat" and "a room" means a flat, or a room in a shared home."""
 
     def __init__(self, kinds: Sequence[str], rooms: bool):
+        super().__init__()
         self.id, self.kinds, self.rooms = "kind", kinds, rooms
         homes = " or ".join(kinds) if kinds else ("" if rooms else "A whole home")
-        self.label = " or ".join(part for part in (homes, "a room in a shared home" if rooms else "") if part)
-        self.label = self.label[0].upper() + self.label[1:]
+        label = " or ".join(part for part in (homes, "a room in a shared home" if rooms else "") if part)
+        self.label = label[0].upper() + label[1:]
 
-    def judge(self, known: dict) -> Judgement:
-        listing: Listing = known["listing"]
+    def judge(self, dossier: Dossier) -> Judgement:
+        listing = dossier.listing
         text = f"{listing.title} {listing.kind or ''}".lower()
         if any(word in text for word in NOT_A_HOME):
-            return self.verdict("fail", 0, "Not a home (garage, parking, storage or office)")
+            return self.judgement("fail", 0, "Not a home (garage, parking, storage or office)")
         if listing.is_room:
             if self.rooms:
-                return self.verdict("pass", 100, "A room in a shared home")
-            return self.verdict("fail", 0, "A room in a shared home")
+                return self.judgement("pass", 100, "A room in a shared home")
+            return self.judgement("fail", 0, "A room in a shared home")
         if self.rooms and not self.kinds:
-            return self.verdict("fail", 0, "A whole home, you want a room")
+            return self.judgement("fail", 0, "A whole home, you want a room")
         if self.kinds and not any(word in text for kind in self.kinds for word in KIND_WORDS[kind]):
             if listing.kind:
-                return self.verdict("fail", 0, f"It is a {listing.kind}")
-            return self.verdict("unknown", 50, "Type of home not stated", confidence=0)
-        return self.verdict("pass", 100, (listing.kind or "home").capitalize())
+                return self.judgement("fail", 0, f"It is a {listing.kind}")
+            return self.unknown("Type of home not stated")
+        return self.judgement("pass", 100, (listing.kind or "home").capitalize())
 
 
-class Furnished(Criterion):
+class Furnishing(Criterion):
+    needs = (PAGE,)
+
     def __init__(self, wanted: str):
+        super().__init__()
         self.id, self.wanted, self.label = "furnishing", wanted, wanted.capitalize()
-        self.needs = ("listing", "details")
 
-    def judge(self, known: dict) -> Judgement | None:
-        actual = known["listing"].furnishing
+    def judge(self, dossier: Dossier) -> Judgement | None:
+        actual = dossier.listing.furnishing
         if actual is None:
-            if "details" not in known:
-                return None
-            return self.verdict("unknown", 50, "Furnishing not stated", confidence=0)
-        if actual == "part-furnished" or actual == self.wanted:
-            return self.verdict("pass", 100, actual.capitalize())
-        return self.verdict("fail", 0, f"{actual.capitalize()}, you want {self.wanted}")
+            return self.unknown("Furnishing not stated") if dossier.page_read else None
+        if actual in ("part-furnished", self.wanted):
+            return self.judgement("pass", 100, actual.capitalize())
+        return self.judgement("fail", 0, f"{actual.capitalize()}, you want {self.wanted}")
 
 
 class MoveIn(Criterion):
+    needs = (PAGE,)
+
     def __init__(self, by: str):
+        super().__init__()
         self.id, self.by, self.label = "move-in", by, f"Move in by {by}"
-        self.needs = ("listing", "details")
 
-    def judge(self, known: dict) -> Judgement | None:
-        available = known["listing"].available
+    def judge(self, dossier: Dossier) -> Judgement | None:
+        available = dossier.listing.available
         if available is None:
-            if "details" not in known:
-                return None
-            return self.verdict("unknown", 50, "Availability not stated", confidence=0)
+            return self.unknown("Availability not stated") if dossier.page_read else None
         if available == "now" or available <= self.by:
-            return self.verdict("pass", 100, "Available now" if available == "now" else f"Available {available}")
-        return self.verdict("fail", 0, f"Available from {available}, after {self.by}")
-
-
-class Near(Criterion):
-    group = "location"
-    needs = ("listing", "position")
-
-    def __init__(self, destination: Destination):
-        self.destination = destination
-        self.id = f"near:{destination.id}"
-        assert destination.point is not None and destination.max_km is not None
-        self.point = destination.point
-        self.label = f"Within {destination.max_km:g} km of {destination.label}"
-        self.limit: float = destination.max_km
-        self.tolerance = destination.tolerance_pct / 100
-
-    def judge(self, known: dict) -> Judgement | None:
-        place: Place | None = known.get("position")
-        if place is None:
-            return None  # not placed yet
-        if place.point is None:
-            return self.verdict("unknown", 50, "Location unknown", confidence=0)
-        km = place.point.km_to(self.point)
-        confidence = PRECISION_CONFIDENCE[place.precision]
-        where = f"{km:.1f} km from {self.destination.label}"
-        if km > self.limit * (1 + self.tolerance):
-            return self.verdict(
-                "fail",
-                0,
-                f"{where}, over your {self.limit:g} km limit",
-                raise_by=_raise_to_fit(km, self.limit, self.tolerance, places=1),
-            )
-        value = 100 if km <= self.limit / 2 else max(0, 100 - (km - self.limit / 2) / (self.limit / 2) * 50)
-        outcome = "stretch" if km > self.limit else "pass"
-        return self.verdict(
-            outcome, value, where + (" (slightly over)" if outcome == "stretch" else ""), confidence=confidence
-        )
-
-
-class Commute(Criterion):
-    group = "location"
-
-    def __init__(self, destination: Destination):
-        self.destination = destination
-        self.id = f"commute:{destination.id}"
-        mode = {"transit": "by public transport", "cycle": "by bike", "walk": "on foot"}[destination.mode]
-        assert destination.point is not None and destination.max_minutes is not None
-        self.point = destination.point
-        self.label = f"{destination.max_minutes} min {mode} to {destination.label}"
-        self.limit: float = destination.max_minutes
-        self.tolerance = destination.tolerance_pct / 100
-        self.needs = ("listing", "position", f"trip:{destination.id}")
-
-    def _optimistic_minutes(self, point: Point) -> float:
-        """A travel time nothing real can beat: used to rule homes out before asking the journey planner."""
-        fastest = Travel.estimate(point, self.point, self.destination.mode)
-        return fastest.minutes * 0.45
-
-    def judge(self, known: dict) -> Judgement | None:
-        place: Place = known["position"]
-        if place.point is None:
-            return self.verdict("unknown", 50, "Location unknown", confidence=0)
-        if self._optimistic_minutes(place.point) > self.limit * (1 + self.tolerance):
-            return self.verdict("fail", 0, f"Too far from {self.destination.label} for {self.limit} min")
-        trip: Trip | None = known.get(f"trip:{self.destination.id}")
-        if trip is None:
-            return None
-        minutes = trip.minutes
-        where = f"{minutes} min to {self.destination.label}" + (f" ({trip.summary})" if trip.summary else "")
-        if trip.estimated:
-            where += ", estimated"
-        if minutes > self.limit * (1 + self.tolerance):
-            return self.verdict(
-                "fail",
-                0,
-                f"{where}, over your {self.limit} min",
-                raise_by=_raise_to_fit(minutes, self.limit, self.tolerance),
-            )
-        half = self.limit / 2
-        value = 100 if minutes <= half else max(0, 100 - (minutes - half) / half * 50)
-        confidence = min(PRECISION_CONFIDENCE[place.precision] + 0.2, 1) * (0.6 if trip.estimated else 1)
-        outcome = "stretch" if minutes > self.limit else "pass"
-        return self.verdict(outcome, value, where, confidence=confidence)
-
-    def best_case(self, known: dict) -> float:
-        place: Place | None = known.get("position")
-        if place is None or place.point is None:
-            return 100
-        minutes = self._optimistic_minutes(place.point)
-        half = self.limit / 2
-        return 100 if minutes <= half else max(0, 100 - (minutes - half) / half * 50)
-
-
-class InZones(Criterion):
-    group = "location"
-    needs = ("listing", "position")
-
-    def __init__(self, include: list[Zone], avoid: list[Zone], scores: bool):
-        self.id = "zones"
-        self.include, self.avoid = include, avoid
-        names = [zone.label for zone in include]
-        self.label = ("In " + ", ".join(names)) if names else "Outside " + ", ".join(z.label for z in avoid)
-        self.zones = Zones([z.geometry for z in include if z.geometry], [z.geometry for z in avoid if z.geometry])
-        if not scores:
-            self.group = "filters"  # a distance or commute limit already scores the location
-
-    def judge(self, known: dict) -> Judgement | None:
-        place: Place | None = known.get("position")
-        if place is None:
-            return None  # not placed yet
-        if place.point is None:
-            return self.verdict("unknown", 50, "Location unknown", confidence=0)
-        if self.zones.inside_avoided(place.point):
-            return self.verdict("fail", 0, "Inside an area you want to avoid")
-        if not self.zones.inside_included(place.point):
-            return self.verdict("fail", 0, "Outside the areas you chose")
-        return self.verdict("pass", 100, "Inside your chosen area", confidence=PRECISION_CONFIDENCE[place.precision])
-
-
-class WishCriterion(Criterion):
-    group = "wishes"
-
-    def __init__(self, wish: Wish):
-        self.wish = wish
-        self.id = f"wish:{wish.id}"
-        self.label = wish.text
-        self.hard = wish.kind in ("must", "avoid")
-        self.needs = ("listing", f"wish:{wish.id}")
-
-    def judge(self, known: dict) -> Judgement | None:
-        if f"wish:{self.wish.id}" not in known:
-            return None
-        check: WishCheck | None = known[f"wish:{self.wish.id}"]
-        if check is None:
-            return self.verdict("unknown", 50, "Not checked", confidence=0)
-        extra = {"confidence": check.confidence, "evidence": check.evidence, "photo": check.photo}
-        found = check.status == "met"
-        if check.status == "unknown":
-            return self.verdict("unknown", 50, "Not shown in the text or photos", **{**extra, "confidence": 0.3})
-
-        if self.wish.kind == "avoid":
-            if found and check.confidence >= SURE:
-                return self.verdict("fail", 0, f"Has what you want to avoid: {self.wish.text}", **extra)
-            return self.verdict("pass" if not found else "unknown", 100 if not found else 30, self.wish.text, **extra)
-        if found:
-            return self.verdict("pass", 100, self.wish.text, **extra)
-        if self.wish.kind == "must" and check.confidence >= SURE:
-            return self.verdict("fail", 0, f"Missing a must-have: {self.wish.text}", **extra)
-        return self.verdict("unknown" if self.wish.kind == "must" else "pass", 0, f"No {self.wish.text}", **extra)
+            return self.judgement("pass", 100, "Available now" if available == "now" else f"Available {available}")
+        return self.judgement("fail", 0, f"Available from {available}, after {self.by}")
 
 
 class Fresh(Criterion):
     id, label, group, hard = "fresh", "Recently listed", "freshness", False
 
-    def judge(self, known: dict) -> Judgement:
-        added = known["listing"].added
-        if not added:
-            return self.verdict("unknown", 50, "Listing date unknown", confidence=0.3)
-        try:
-            when = datetime.fromisoformat(added.replace("Z", "+00:00"))
-        except ValueError:
-            return self.verdict("unknown", 50, "Listing date unknown", confidence=0.3)
-        if when.tzinfo is None:
-            when = when.replace(tzinfo=timezone.utc)
+    def judge(self, dossier: Dossier) -> Judgement:
+        when = _when(dossier.listing.added)
+        if when is None:
+            return self.unknown("Listing date unknown", confidence=0.3)
         days = max(0.0, (datetime.now(timezone.utc) - when).total_seconds() / 86400)
         value = 100 if days <= 1 else max(0, 100 - (days - 1) / 29 * 100)
-        return self.verdict("pass", value, "Listed today" if days < 1 else f"Listed {int(days)} day(s) ago")
+        return self.judgement("pass", value, "Listed today" if days < 1 else f"Listed {int(days)} day(s) ago")
 
 
-TYPICAL_SQFT = {0: 400, 1: 520, 2: 750, 3: 1000, 4: 1300}
+TYPICAL_SQFT = {0: 400, 1: 520, 2: 750, 3: 1000, 4: 1300}  # by bedrooms
 
 
-class Roomy(Criterion):
+class Size(Criterion):
     id, label, group, hard = "size", "Size", "size", False
-    needs = ("listing", "details")
+    needs = (PAGE,)
 
-    def judge(self, known: dict) -> Judgement | None:
-        listing: Listing = known["listing"]
+    def judge(self, dossier: Dossier) -> Judgement | None:
+        listing = dossier.listing
         if not listing.size_sqft or listing.size_sqft < MIN_SQFT:  # older listings may still hold a placeholder
-            if "details" not in known:
-                return None
-            return self.verdict("unknown", 50, "Size not stated", confidence=0)
+            return self.unknown("Size not stated") if dossier.page_read else None
         typical = TYPICAL_SQFT.get(min(listing.bedrooms or 1, 4), 520)
-        ratio = listing.size_sqft / typical
-        value = max(0, min(100, 50 + (ratio - 1) * 125))
-        return self.verdict("pass", value, f"{listing.size_sqft:,} sq ft (typical: about {typical:,})")
+        value = max(0, min(100, 50 + (listing.size_sqft / typical - 1) * 125))
+        return self.judgement("pass", value, f"{listing.size_sqft:,} sq ft (typical: about {typical:,})")
+
+
+# --- Where it is ---
+
+
+class Reach(Criterion):
+    """A distance or a journey time that must stay under a limit, with some tolerance."""
+
+    group = "location"
+    unit = ""
+
+    def __init__(self, destination: Destination, limit: float, weight: float):
+        super().__init__(weight)
+        assert destination.point is not None
+        self.destination, self.limit, self.origin = destination, limit, destination.point
+        self.tolerance = destination.tolerance_pct / 100
+
+    def measure(self, dossier: Dossier) -> tuple[float, str, float] | None:
+        """How far the home is: the amount, how to say it, how sure we are. None while it is not known."""
+        raise NotImplementedError
+
+    def judge(self, dossier: Dossier) -> Judgement | None:
+        measured = self.measure(dossier)
+        if measured is None:
+            return None
+        amount, where, confidence = measured
+        if amount > self.limit * (1 + self.tolerance):
+            reason = f"{where}, over your {self.limit:g} {self.unit}"
+            return self.judgement("fail", 0, reason, raise_by=_raise_to_fit(amount, self))
+        outcome: Outcome = "stretch" if amount > self.limit else "pass"
+        suffix = " (slightly over)" if outcome == "stretch" else ""
+        return self.judgement(outcome, self.value_of(amount), where + suffix, confidence=confidence)
+
+    def value_of(self, amount: float) -> float:
+        """Full marks within half the limit, then down to half marks at the limit."""
+        half = self.limit / 2
+        return 100 if amount <= half else max(0, 100 - (amount - half) / half * 50)
+
+
+class Near(Reach):
+    needs = (PLACE,)
+    unit = "km"
+
+    def __init__(self, destination: Destination, weight: float):
+        assert destination.max_km is not None
+        super().__init__(destination, destination.max_km, weight)
+        self.id = f"near:{destination.id}"
+        self.label = f"Within {self.limit:g} km of {destination.label}"
+
+    def measure(self, dossier: Dossier) -> tuple[float, str, float] | None:
+        place = dossier.place
+        if place is None:
+            return None
+        if place.point is None:
+            return float("inf"), f"Location unknown, {self.destination.label} is a long way", 0
+        km = place.point.km_to(self.origin)
+        return km, f"{km:.1f} km from {self.destination.label}", SURE_OF_PLACE[place.precision]
+
+    def judge(self, dossier: Dossier) -> Judgement | None:
+        if dossier.place and dossier.place.point is None:
+            return self.unknown("Location unknown")
+        return super().judge(dossier)
+
+
+class Commute(Reach):
+    unit = "min"
+
+    def __init__(self, destination: Destination, weight: float):
+        assert destination.max_minutes is not None
+        super().__init__(destination, destination.max_minutes, weight)
+        self.id = f"commute:{destination.id}"
+        how = {"transit": "by public transport", "cycle": "by bike", "walk": "on foot"}[destination.mode]
+        self.label = f"{self.limit:g} min {how} to {destination.label}"
+        self.needs = (PLACE, trip_to(destination.id))
+
+    def fastest_possible(self, origin: Point) -> float:
+        """A journey time nothing real can beat: rules homes out before the journey planner is asked."""
+        return Travel.estimate(origin, self.origin, self.destination.mode).minutes * 0.45
+
+    def judge(self, dossier: Dossier) -> Judgement | None:
+        place = dossier.place
+        if place is None:
+            return None
+        if place.point is None:
+            return self.unknown("Location unknown")
+        if self.fastest_possible(place.point) > self.limit * (1 + self.tolerance):
+            return self.judgement("fail", 0, f"Too far from {self.destination.label} for {self.limit:g} min")
+        return super().judge(dossier)
+
+    def measure(self, dossier: Dossier) -> tuple[float, str, float] | None:
+        trip = dossier.trips.get(self.destination.id)
+        if trip is None or dossier.place is None:
+            return None
+        where = f"{trip.minutes} min to {self.destination.label}"
+        if trip.summary:
+            where += f" ({trip.summary})"
+        if trip.estimated:
+            where += ", estimated"
+        sure = min(SURE_OF_PLACE[dossier.place.precision] + 0.2, 1) * (0.6 if trip.estimated else 1)
+        return trip.minutes, where, sure
+
+    def best_case(self, dossier: Dossier) -> float:
+        if dossier.place is None or dossier.place.point is None:
+            return 100
+        return self.value_of(self.fastest_possible(dossier.place.point))
+
+
+class InZones(Criterion):
+    needs = (PLACE,)
+
+    def __init__(self, include: list[Zone], avoid: list[Zone], weight: float):
+        super().__init__(weight)
+        self.id = "zones"
+        self.group = "location" if weight else "filters"  # a distance or commute limit already scores the location
+        names = [zone.label for zone in include]
+        self.label = ("In " + ", ".join(names)) if names else "Outside " + ", ".join(z.label for z in avoid)
+        self.zones = Zones([z.geometry for z in include if z.geometry], [z.geometry for z in avoid if z.geometry])
+
+    def judge(self, dossier: Dossier) -> Judgement | None:
+        place = dossier.place
+        if place is None:
+            return None
+        if place.point is None:
+            return self.unknown("Location unknown")
+        if self.zones.inside_avoided(place.point):
+            return self.judgement("fail", 0, "Inside an area you want to avoid")
+        if not self.zones.inside_included(place.point):
+            return self.judgement("fail", 0, "Outside the areas you chose")
+        return self.judgement("pass", 100, self.label, confidence=SURE_OF_PLACE[place.precision])
+
+
+# --- What the assistant sees in the text and photos ---
+
+
+class Assessed(Criterion):
+    """Something only the assistant's reading can tell: judged from one of its checks."""
+
+    needs = (READING,)
+    kind: WishKind = "must"
+    text = ""
+
+    def check_in(self, reading: Reading) -> Check | None:
+        raise NotImplementedError
+
+    def why_missing(self, check: Check) -> str:
+        return f"Missing a must-have: {self.text}"
+
+    def judge(self, dossier: Dossier) -> Judgement | None:
+        if not dossier.read:
+            return None
+        check = self.check_in(dossier.reading) if dossier.reading else None
+        if check is None:
+            return self.unknown("Not checked")
+        shown = {"confidence": check.confidence, "evidence": check.evidence, "photo": check.photo}
+        if check.status == "unknown":
+            return self.judgement("unknown", 50, "Not shown in the text or photos", **{**shown, "confidence": 0.3})
+
+        found, sure = check.status == "met", check.confidence >= SURE
+        if self.kind == "avoid":
+            if found and sure:
+                return self.judgement("fail", 0, f"Has what you want to avoid: {self.text}", **shown)
+            if found:
+                return self.judgement("unknown", 30, self.text, **shown)
+            return self.judgement("pass", 100, self.label, **shown)
+        if found:
+            return self.judgement("pass", 100, self.label, **shown)
+        if self.kind == "must" and sure:
+            return self.judgement("fail", 0, self.why_missing(check), **shown)
+        return self.judgement("unknown" if self.kind == "must" else "miss", 0, f"No {self.text}", **shown)
+
+
+class FitsRequest(Assessed):
+    """The home as a whole is what was asked for: not a studio sold as a one-bed, not a room in a shared flat."""
+
+    id, label, group = "fit", "Is what you asked for", "look"
+    text = "a home like the one you asked for"
+
+    def check_in(self, reading: Reading) -> Check | None:
+        return reading.fit
+
+    def why_missing(self, check: Check) -> str:
+        return check.evidence or f"Not {self.text}"
+
+
+class Wished(Assessed):
+    group = "wishes"
+
+    def __init__(self, wish: Wish, weight: float):
+        super().__init__(weight)
+        self.wish, self.kind, self.text = wish, wish.kind, wish.text
+        self.id = f"wish:{wish.id}"
+        self.label = f"No {wish.text}" if wish.kind == "avoid" else wish.text
+        self.hard = wish.kind in ("must", "avoid")
+
+    def check_in(self, reading: Reading) -> Check | None:
+        return reading.check(self.wish.id)
+
+
+# --- Building them from a wishlist ---
 
 
 def criteria_for(wishlist: Wishlist) -> list[Criterion]:
-    found: list[Criterion] = [HomeKind(wishlist.kinds, wishlist.rooms)]
-    if wishlist.budget.max:
-        found.append(Budget(wishlist.budget.min, wishlist.budget.max, wishlist.budget.tolerance_pct))
-    if wishlist.bedrooms.min is not None or wishlist.bedrooms.max is not None:
-        found.append(BedroomCount(wishlist.bedrooms.min, wishlist.bedrooms.max))
+    criteria: list[Criterion] = [HomeKind(wishlist.kinds, wishlist.rooms)]
+    budget, beds = wishlist.budget, wishlist.bedrooms
+    if budget.max:
+        criteria.append(Budget(budget.min, budget.max, budget.tolerance_pct, PRICE))
+    if beds.min is not None or beds.max is not None:
+        criteria.append(Bedrooms(beds.min, beds.max))
     if wishlist.furnishing != "any":
-        found.append(Furnished(wishlist.furnishing))
+        criteria.append(Furnishing(wishlist.furnishing))
     if wishlist.move_in_by and _is_date(wishlist.move_in_by):
-        found.append(MoveIn(wishlist.move_in_by))
+        criteria.append(MoveIn(wishlist.move_in_by))
 
     measured = [d for d in wishlist.destinations if d.point is not None and (d.max_minutes or d.max_km)]
+    wanted_zones = [z for z in wishlist.zones if z.geometry and not z.avoid]
+    avoided_zones = [z for z in wishlist.zones if z.geometry and z.avoid]
+    zones_score = bool(wanted_zones) and not measured
+    share = LOCATION / (len(measured) + zones_score or 1)  # the location's weight, shared by what measures it
     for destination in measured:
-        found.append(Commute(destination) if destination.max_minutes else Near(destination))
-    zones = [z for z in wishlist.zones if z.geometry]
-    if zones:
-        include = [z for z in zones if not z.avoid]
-        avoid = [z for z in zones if z.avoid]
-        found.append(InZones(include, avoid, scores=not measured and bool(include)))
+        criteria.append(Commute(destination, share) if destination.max_minutes else Near(destination, share))
+    if wanted_zones or avoided_zones:
+        criteria.append(InZones(wanted_zones, avoided_zones, share if zones_score else 0))
 
-    wishes = [WishCriterion(wish) for wish in wishlist.wishes]
-    found += wishes
-    found += [Fresh(), Roomy()]
-
-    # Split each group's weight among its criteria (wishes by their own weight).
-    location = [c for c in found if c.group == "location"]
-    for criterion in location:
-        criterion.share = 1 / len(location)
-    total = sum(w.wish.weight for w in wishes) or 1
-    for criterion in wishes:
-        criterion.share = criterion.wish.weight / total
-    return found
+    criteria.append(FitsRequest(FIT))
+    total = sum(wish.weight for wish in wishlist.wishes)
+    criteria += [Wished(wish, WISHES * wish.weight / total) for wish in wishlist.wishes]
+    criteria += [Fresh(FRESHNESS), Size(SIZE)]
+    return criteria
 
 
-def weight_of(criterion: Criterion) -> float:
-    return GROUP_WEIGHTS[criterion.group] * criterion.share
+def _raise_to_fit(amount: float, criterion: Criterion) -> float:
+    """How much to raise the limit so that `amount` is no longer over it, counting the tolerance."""
+    if isinstance(criterion, Budget):
+        return float(math.ceil(amount / (1 + criterion.tolerance) - criterion.high))
+    assert isinstance(criterion, Reach)
+    needed = amount / (1 + criterion.tolerance) - criterion.limit
+    return round(math.ceil(needed * 10) / 10, 1) if criterion.unit == "km" else float(math.ceil(needed))
+
+
+def _when(text: str | None) -> datetime | None:
+    try:
+        when = datetime.fromisoformat((text or "").replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return when if when.tzinfo else when.replace(tzinfo=timezone.utc)
 
 
 def _is_date(text: str) -> bool:

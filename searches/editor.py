@@ -8,7 +8,7 @@ from hunt.queue import Jobs
 from hunt.watches import Alerts, Watcher
 from places.geo import Geo
 from places.travel import Travel, circle
-from ranking.appraisals import Appraisals
+from ranking.results import Appraisals
 from searches.brief import Interview, apply_answer, describe_changes, keep_known_places, open_questions
 from searches.saved import NotFound, Search, Searches
 from searches.wishlist import DEFAULT_NEAR_KM, Wishlist

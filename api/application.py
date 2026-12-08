@@ -20,9 +20,9 @@ from hunt.sources.spareroom import SpareRoom
 from hunt.watches import Alerts, Watcher
 from places.geo import Geo
 from places.travel import Travel
-from ranking.appraisals import Appraisals
+from ranking.dossier import Toolbox
 from ranking.reading import Reader
-from ranking.results import Results
+from ranking.results import Appraisals, Results
 from searches.brief import Interview
 from searches.editor import SearchEditor, SearchOverview, WishlistLocations
 from searches.saved import Searches
@@ -44,7 +44,8 @@ class Application:
         searches = Searches(self.db)
         appraisals = Appraisals(self.db)
         reader = Reader(self.assistant, Gallery(self.http, data / "photos"))
-        hunter = Hunter(self.db, self.events, listings, appraisals, self.duplicates, portals, geo, travel, reader)
+        tools = Toolbox(self.db, listings, {portal.name: portal for portal in portals}, geo, travel, reader)
+        hunter = Hunter(tools, self.events, appraisals, self.duplicates)
         self.jobs = Jobs(self.db, self.events)
         self.hunts = HuntJobs(self.jobs, hunter, searches, listings)
         self.alerts = Alerts(self.db, self.events)

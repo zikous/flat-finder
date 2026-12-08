@@ -73,7 +73,7 @@ export type HuntProgress = {
     portals?: Record<string, PortalProgress>;
     facts?: { placed: number; opened: number; trips: number; read: number };
     checked?: { seen: number; rejected: number; finished: number; skipped: number };
-    current?: { title: string; fact: "listing" | "position" | "details" | "trip" | "wish" } | null;
+    current?: { title: string; fact: "place" | "page" | "trip" | "reading" } | null;
     budget?: { pages: number; readings: number };
     assistant_problem?: string | null;
     copies?: number; // listings of homes already being checked, skipped
@@ -145,9 +145,7 @@ export type Card = {
     point: Point | null;
     verdict: Verdict;
     score: number;
-    headline: string;
     complete: boolean;
-    travel: string[];
     caveats: string[];
     state?: "saved" | "dismissed" | "none";
     note?: string;
@@ -162,8 +160,8 @@ export type Card = {
 export type Judgement = {
     criterion: string;
     label: string;
-    group: "price" | "location" | "wishes" | "freshness" | "size" | "filters";
-    outcome: "pass" | "stretch" | "fail" | "unknown";
+    group: "price" | "location" | "look" | "wishes" | "freshness" | "size" | "filters";
+    outcome: "pass" | "stretch" | "miss" | "fail" | "unknown";
     value: number;
     confidence: number;
     reason: string;
@@ -175,7 +173,6 @@ export type Judgement = {
 export type Appraisal = {
     verdict: Verdict;
     score: number;
-    headline: string;
     judgements: Judgement[];
     parts: { group: string; value: number; weight: number; confidence: number }[];
     reasons: string[];

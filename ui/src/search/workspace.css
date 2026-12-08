@@ -42,17 +42,6 @@
 .mode-switch button {
     padding: 0 14px;
 }
-.save-state {
-    display: inline-flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 6px;
-    min-width: 64px;
-    color: var(--faint);
-}
-.save-state.on {
-    color: var(--muted);
-}
 .hunt-bar {
     display: flex;
     align-items: center;

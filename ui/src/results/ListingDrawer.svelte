@@ -70,6 +70,7 @@
     let groups = $derived.by(() => {
         const all = detail?.appraisal.judgements ?? [];
         return [
+            { title: "How it looks", items: all.filter((j) => j.group === "look") },
             { title: "Your wishes", items: all.filter((j) => j.group === "wishes") },
             { title: "Where it is", items: all.filter((j) => j.group === "location") },
             {
@@ -79,10 +80,7 @@
         ].filter((group) => group.items.length);
     });
 
-    // Without wishes there is nothing for the assistant to look for, so the photos and text are never analysed.
-    let hasWishes = $derived((detail?.appraisal.judgements ?? []).some((judgement) => judgement.group === "wishes"));
-
-    const ICON = { pass: "✓", stretch: "≈", fail: "✕", unknown: "?" };
+    const ICON = { pass: "✓", stretch: "≈", miss: "✕", fail: "✕", unknown: "?" };
 
     // Portals send features with stray HTML entities and repeats ("Fulham &amp; Kings Road" next to "Fulham & ...").
     const decode = (text: string) => new DOMParser().parseFromString(text, "text/html").body.textContent ?? text;
@@ -235,7 +233,6 @@
             </header>
 
             <section>
-                <p class="headline">{appraisal.headline}</p>
                 {#if appraisal.caveats.length}
                     <ul class="caveats small">
                         {#each appraisal.caveats as caveat}<li>{caveat}</li>{/each}
@@ -245,12 +242,6 @@
                     <button class="btn" onclick={checkNow} disabled={checking}>
                         {#if checking}<span class="spinner"></span>{/if} Check this one fully now
                     </button>
-                {/if}
-                {#if !hasWishes}
-                    <p class="wishes-hint small">
-                        No wishes were added to this search, so the photos and description were not analysed. Add things
-                        like “balcony” or “not ground floor” in the criteria to get an analysis.
-                    </p>
                 {/if}
                 {#each groups as group}
                     <h4>{group.title}</h4>

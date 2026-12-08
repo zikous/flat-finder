@@ -33,7 +33,7 @@ flowchart TD
 
     subgraph check [Check, cheapest facts first]
         cheap[Rent, beds, position] --> trip[Journey time]
-        trip --> reading[Page and photos<br/>read by the AI]
+        trip --> reading[Page, then photos and text<br/>looked at by the AI]
     end
 
     check -- "a must-have fails" --> refused([Refused, with the reason])
@@ -51,9 +51,12 @@ flowchart TD
 - **Spots repeats.** A local check with no AI compares position, address, rent, size and how alike the
   descriptions are. The same home on two sites, or relisted, is appraised once and shown with an "Also on" link.
   If two look alike but one lacks the text to be sure, its page is opened to settle it.
-- **Checks cheapest first.** Each criterion asks only for the facts it needs: position, then journey time, then
-  the full page, and the AI reading of text and photos last. A fact is learned once and kept. A home that fails a
-  must-have is dropped before anything expensive is spent on it, and the AI only reads homes worth it.
+- **Checks cheapest first.** Each rule asks only for the facts it needs: position, then journey time, then the
+  full page, and the AI last. A fact is learned once and kept. A home that fails a must-have is dropped before
+  anything expensive is spent on it, and the AI only looks at homes still worth it.
+- **Looks at the photos for you.** For every home it checks, the AI goes through the photos and text the way a
+  person would: is it really the flat you asked for and not a studio or a room in a shared house, which floor is
+  it on, what shape is it in, and is there a balcony.
 - **Tells you why.** Every home is a match, a maybe or refused, with plain reasons.
 - **Keeps learning and watching.** Saved and hidden homes steer the AI. A watch repeats the hunt and alerts you to
   new matches and price drops.
@@ -91,13 +94,6 @@ Then open http://localhost:8765.
 - Pick Claude or Codex in the top right.
 
 Everything is saved in `~/.flat-finder`.
-
-## Under the hood
-
-Python (FastAPI, SQLite) and Svelte. Folders: `searches`, `hunt`, `homes`, `places`, `ranking`, `assistants`,
-`api` (HTTP routes and wiring), plus `db.py` (SQLite, with its `migrations/`), `fetching.py` (the HTTP client) and
-`events.py` (live events). Hunts run on a queue stored in SQLite, so an interrupted one resumes when you reopen
-the app.
 
 ## Heads up
 

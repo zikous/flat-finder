@@ -12,7 +12,6 @@ const TYPING_PAUSE = 600;
 export class Draft {
     saved = $state<Search>(null!); // the search as the server last confirmed it
     wishlist = $state<Wishlist>(null!);
-    saving = $state(false);
     computing = new SvelteSet<string>(); // places whose travel-time area the server is working out
     #edits = 0; // counts changes, so an older reply never overwrites newer ones
     #timer: ReturnType<typeof setTimeout> | undefined;
@@ -86,7 +85,6 @@ export class Draft {
         clearTimeout(this.#timer);
         this.#timer = undefined;
         const sent = this.#edits;
-        this.saving = true;
         const request = api
             .saveWishlist(this.saved.id, $state.snapshot(this.wishlist) as Wishlist)
             .then((next) => {
@@ -103,7 +101,6 @@ export class Draft {
             .finally(() => {
                 if (this.#pending === request) {
                     this.#pending = null;
-                    this.saving = false;
                 }
             });
         this.#pending = request;

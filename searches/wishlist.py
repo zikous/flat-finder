@@ -181,6 +181,16 @@ class Wishlist(BaseModel):
             )
         return found
 
+    def request(self) -> dict:
+        """What the renter wants of the home itself, as the assistant is shown it."""
+        return {
+            "kinds": self.kinds or "any",
+            "room_in_shared_home": self.rooms,
+            "bedrooms": self.bedrooms.model_dump(),
+            "furnishing": self.furnishing,
+            "wishes": [{"wish_id": w.id, "text": w.text, "kind": w.kind} for w in self.wishes],
+        }
+
     def ready(self) -> bool:
         return not any(question.blocking for question in self.problems())
 

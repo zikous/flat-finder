@@ -57,8 +57,6 @@
         <span class="small muted">
             {card.address}{card.bedrooms != null ? ` · ${card.bedrooms} bed` : ""}
         </span>
-        <span class="headline small">{card.headline}</span>
-        {#each card.travel as line}<span class="small">{line}</span>{/each}
         {#if card.price_drop}<span class="pill match small">Price down {money(card.price_drop)}</span>{/if}
         {#if !card.complete}<span class="pill small">Not fully checked</span>{/if}
         {#if card.removed}<span class="pill alert small">No longer listed</span>{/if}

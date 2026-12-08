@@ -257,11 +257,6 @@
         </div>
 
         <span class="spacer"></span>
-        {#if draft}
-            <span class="save-state small" class:on={draft.saving}>
-                {#if draft.saving}<span class="spinner small"></span> Saving{:else}Saved{/if}
-            </span>
-        {/if}
         {#if search && draft}
             <HuntBar
                 {search}
