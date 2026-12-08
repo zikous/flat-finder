@@ -2,7 +2,9 @@
 .criteria {
     flex: 1;
     display: grid;
-    grid-template-rows: max-content max-content minmax(150px, 1fr) minmax(150px, 1fr); /* wish lists never squashed shut */
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); /* as many columns as fit: widen the panel to see more */
+    grid-auto-rows: max-content;
+    align-content: start;
     gap: 12px;
     min-height: 0;
     overflow: auto;
@@ -77,12 +79,11 @@
 .affix input {
     padding-left: 24px;
 }
-.range {
-    display: flex;
-    align-items: center;
-    gap: 6px;
+.affix.word input {
+    padding-left: 54px; /* room for the word in front */
 }
 .wishes {
+    min-height: 220px; /* the wish lists are never squashed shut */
     overflow: hidden;
 }
 .add-input {

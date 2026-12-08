@@ -105,6 +105,7 @@
 .homes-list {
     flex: 1;
     display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); /* as many columns as fit: widen the panel to see more */
     grid-auto-rows: max-content;
     align-content: start;
     gap: 12px;

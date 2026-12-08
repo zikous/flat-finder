@@ -61,11 +61,27 @@
     }
 }
 .workspace {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) var(--panel);
-    gap: 16px;
     min-height: 0;
     padding: 16px;
+}
+/* The map and the panel share the width; drag the handle between them to change it (paneforge). */
+.split-handle {
+    position: relative;
+    flex: none;
+    width: 16px;
+    cursor: col-resize;
+}
+.split-handle::after {
+    content: "";
+    position: absolute;
+    inset: calc(50% - 22px) 6px;
+    background: var(--line);
+    border-radius: 2px;
+    transition: background 0.15s var(--ease);
+}
+.split-handle:hover::after,
+.split-handle[data-active]::after {
+    background: var(--accent);
 }
 .map-panel {
     position: relative;

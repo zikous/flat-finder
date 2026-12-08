@@ -2,6 +2,7 @@
     // A search: one map, always in the same place, and a panel beside it that shows either the criteria or the
     // homes found. Only the panel changes between the two, so nothing on the page jumps around.
     import { onMount, tick } from "svelte";
+    import { Pane, PaneGroup, PaneResizer } from "paneforge";
     import { fly } from "svelte/transition";
     import { api, errorMessage } from "../connection/api";
     import type { NearMiss, Card, Job, Search, Verdict } from "../connection/types";
@@ -272,61 +273,70 @@
     </header>
 
     <div class="workspace">
-        <section class="map-panel" aria-label="Map">
-            <MapView
-                homes={mode === "homes" ? cards : []}
-                destinations={draft?.wishlist.destinations ?? []}
-                zones={draft?.wishlist.zones ?? []}
-                {reach}
-                selected={open}
-                {drawing}
-                fitKey={`${mode}:${verdicts.join()}:${savedOnly}`}
-                onSelect={openListing}
-                onCancelDraw={() => (drawing = null)}
-                onDrawn={(geometry) => {
-                    const within = drawing?.within ?? null; // a part being cut out of a green area
-                    drawing = null;
-                    draft?.addDrawn(geometry, within);
-                }}
-            />
-            {#if draft && mode === "criteria" && !request}
-                <WhereBar {draft} bind:drawing {toast} />
-            {/if}
-        </section>
+        <PaneGroup direction="horizontal" autoSaveId="workspace-split">
+            <Pane class="map-panel" defaultSize={60} minSize={30} aria-label="Map">
+                <MapView
+                    homes={mode === "homes" ? cards : []}
+                    destinations={draft?.wishlist.destinations ?? []}
+                    zones={draft?.wishlist.zones ?? []}
+                    {reach}
+                    selected={open}
+                    {drawing}
+                    fitKey={`${mode}:${verdicts.join()}:${savedOnly}`}
+                    onSelect={openListing}
+                    onCancelDraw={() => (drawing = null)}
+                    onDrawn={(geometry) => {
+                        const within = drawing?.within ?? null; // a part being cut out of a green area
+                        drawing = null;
+                        draft?.addDrawn(geometry, within);
+                    }}
+                />
+                {#if draft && mode === "criteria" && !request}
+                    <WhereBar {draft} bind:drawing {toast} />
+                {/if}
+            </Pane>
 
-        <aside class="side-panel" aria-label={mode === "criteria" ? "Criteria" : "Homes"}>
-            {#if request}
-                <!-- the progress card above says what is happening; the criteria fill in when it is done -->
-            {:else if !draft}
-                <div class="panel-view">
-                    {#each [1, 2, 3, 4] as _}<div class="skeleton-card"></div>{/each}
-                </div>
-            {:else}
-                {#key mode}
-                    <div class="panel-view" in:fly={{ y: 8, duration: 220 }}>
-                        {#if mode === "criteria"}
-                            <CriteriaPanel {draft} />
-                        {:else}
-                            <HomesPanel
-                                searchId={id}
-                                {cards}
-                                {counts}
-                                bind:verdicts
-                                bind:savedOnly
-                                bind:sort
-                                {open}
-                                hunting={running}
-                                {blocked}
-                                onOpen={openListing}
-                                onClose={closeListing}
-                                onFeedback={feedback}
-                                onRaise={raise}
-                                {toast}
-                            />
-                        {/if}
+            <PaneResizer class="split-handle" aria-label="Resize the map and the panel" />
+
+            <Pane
+                class="side-panel"
+                defaultSize={40}
+                minSize={26}
+                aria-label={mode === "criteria" ? "Criteria" : "Homes"}
+            >
+                {#if request}
+                    <!-- the progress card above says what is happening; the criteria fill in when it is done -->
+                {:else if !draft}
+                    <div class="panel-view">
+                        {#each [1, 2, 3, 4] as _}<div class="skeleton-card"></div>{/each}
                     </div>
-                {/key}
-            {/if}
-        </aside>
+                {:else}
+                    {#key mode}
+                        <div class="panel-view" in:fly={{ y: 8, duration: 220 }}>
+                            {#if mode === "criteria"}
+                                <CriteriaPanel {draft} />
+                            {:else}
+                                <HomesPanel
+                                    searchId={id}
+                                    {cards}
+                                    {counts}
+                                    bind:verdicts
+                                    bind:savedOnly
+                                    bind:sort
+                                    {open}
+                                    hunting={running}
+                                    {blocked}
+                                    onOpen={openListing}
+                                    onClose={closeListing}
+                                    onFeedback={feedback}
+                                    onRaise={raise}
+                                    {toast}
+                                />
+                            {/if}
+                        </div>
+                    {/key}
+                {/if}
+            </Pane>
+        </PaneGroup>
     </div>
 </div>

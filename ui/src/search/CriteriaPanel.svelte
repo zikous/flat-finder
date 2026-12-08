@@ -49,23 +49,6 @@
         </header>
         <div class="pair">
             <label class="field">
-                <span>Up to</span>
-                <span class="affix">
-                    <span>£</span>
-                    <input
-                        type="number"
-                        min="0"
-                        step="50"
-                        placeholder="2,000"
-                        value={list.budget.max ?? ""}
-                        oninput={(e) => {
-                            list.budget.max = numberOrNull(e.currentTarget.value);
-                            draft.typed();
-                        }}
-                    />
-                </span>
-            </label>
-            <label class="field">
                 <span>From</span>
                 <span class="affix">
                     <span>£</span>
@@ -82,19 +65,36 @@
                     />
                 </span>
             </label>
+            <label class="field">
+                <span>Up to</span>
+                <span class="affix">
+                    <span>£</span>
+                    <input
+                        type="number"
+                        min="0"
+                        step="50"
+                        placeholder="2,000"
+                        value={list.budget.max ?? ""}
+                        oninput={(e) => {
+                            list.budget.max = numberOrNull(e.currentTarget.value);
+                            draft.typed();
+                        }}
+                    />
+                </span>
+            </label>
         </div>
     </section>
 
     <section class="card">
         <header class="card-head"><h3>The home</h3></header>
-        <div class="pair">
-            <div class="field" class:suggest={hint("bedrooms")} title={hint("bedrooms")}>
-                <span>Bedrooms</span>
-                <span class="range">
+        <div class="field" class:suggest={hint("bedrooms")} title={hint("bedrooms")}>
+            <span>Bedrooms</span>
+            <div class="pair">
+                <span class="affix word">
+                    <span>From</span>
                     <input
                         type="number"
                         min="0"
-                        aria-label="At least"
                         placeholder="Any"
                         value={list.bedrooms.min ?? ""}
                         oninput={(e) => {
@@ -102,11 +102,12 @@
                             draft.typed();
                         }}
                     />
-                    <span class="muted">–</span>
+                </span>
+                <span class="affix word">
+                    <span>Up to</span>
                     <input
                         type="number"
                         min="0"
-                        aria-label="At most"
                         placeholder="Any"
                         value={list.bedrooms.max ?? ""}
                         oninput={(e) => {
@@ -116,6 +117,8 @@
                     />
                 </span>
             </div>
+        </div>
+        <div class="pair">
             <label class="field" class:suggest={hint("furnishing")} title={hint("furnishing")}>
                 <span>Furnishing</span>
                 <select bind:value={list.furnishing} onchange={() => draft.changed()}>
@@ -124,39 +127,37 @@
                     <option value="unfurnished">Unfurnished</option>
                 </select>
             </label>
-        </div>
-        <div class="pair">
-            <div class="field" class:suggest={hint("kinds", "rooms")} title={hint("kinds", "rooms")}>
-                <span>Type</span>
-                <div class="toggles">
-                    {#each KINDS as kind}
-                        <button
-                            type="button"
-                            class="toggle"
-                            aria-pressed={list.kinds.includes(kind)}
-                            onclick={() => toggleKind(kind)}
-                        >
-                            {kind}
-                        </button>
-                    {/each}
-                    <button
-                        type="button"
-                        class="toggle"
-                        aria-pressed={list.rooms}
-                        title="Also look at rooms in shared homes"
-                        onclick={() => {
-                            list.rooms = !list.rooms;
-                            draft.changed();
-                        }}
-                    >
-                        room
-                    </button>
-                </div>
-            </div>
             <label class="field" class:suggest={hint("move_in_by")} title={hint("move_in_by")}>
                 <span>Move in by</span>
                 <input type="date" bind:value={list.move_in_by} onchange={() => draft.changed()} />
             </label>
+        </div>
+        <div class="field" class:suggest={hint("kinds", "rooms")} title={hint("kinds", "rooms")}>
+            <span>Type</span>
+            <div class="toggles">
+                {#each KINDS as kind}
+                    <button
+                        type="button"
+                        class="toggle"
+                        aria-pressed={list.kinds.includes(kind)}
+                        onclick={() => toggleKind(kind)}
+                    >
+                        {kind}
+                    </button>
+                {/each}
+                <button
+                    type="button"
+                    class="toggle"
+                    aria-pressed={list.rooms}
+                    title="Also look at rooms in shared homes"
+                    onclick={() => {
+                        list.rooms = !list.rooms;
+                        draft.changed();
+                    }}
+                >
+                    room
+                </button>
+            </div>
         </div>
     </section>
 

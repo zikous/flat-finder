@@ -30,7 +30,6 @@
 
     --font: "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     --topbar: 56px;
-    --panel: 520px;
     --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 

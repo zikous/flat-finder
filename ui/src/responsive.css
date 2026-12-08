@@ -3,18 +3,26 @@
     .search-page {
         height: auto;
     }
-    .workspace {
-        grid-template-columns: 1fr;
+    .workspace > div {
+        flex-direction: column !important;
+        height: auto !important;
     }
-    .map-panel {
+    .workspace .split-handle {
+        display: none;
+    }
+    .workspace .map-panel,
+    .workspace .side-panel {
+        flex: none !important;
+    }
+    .workspace .map-panel {
         height: 56vh;
+    }
+    .workspace .side-panel {
+        margin-top: 16px;
     }
     .search-head {
         flex-wrap: wrap;
         padding: 10px 16px;
-    }
-    .criteria {
-        grid-template-rows: none;
     }
     .home {
         padding-top: 40px;
