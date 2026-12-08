@@ -67,12 +67,21 @@
         returnFocus?.focus({ preventScroll: true });
     }
 
+    // While a hunt runs, homes already listed keep their place and new ones are added at the end, so the list never
+    // reshuffles under the renter's eyes. The full ranking is applied once the hunt is over (or a filter changes).
+    function settle(shown: Card[], found: Card[]): Card[] {
+        const latest = new Map(found.map((card) => [card.key, card]));
+        const kept = shown.filter((card) => latest.has(card.key)).map((card) => latest.get(card.key)!);
+        const known = new Set(kept.map((card) => card.key));
+        return [...kept, ...found.filter((card) => !known.has(card.key))];
+    }
+
     let resultsRequest = 0;
-    async function loadResults() {
+    async function loadResults(keepOrder = false) {
         const request = ++resultsRequest;
         const results = await api.results(id, { verdicts, sort, saved_only: savedOnly }).catch(() => null);
         if (!results || request !== resultsRequest) return;
-        cards = results.items;
+        cards = keepOrder ? settle(cards, results.items) : results.items;
         counts = results.counts;
     }
 
@@ -85,7 +94,7 @@
         const soon = () => {
             refresh ??= setTimeout(() => {
                 refresh = undefined;
-                loadResults();
+                loadResults(running);
             }, 1200);
         };
         const ours = (event: { payload?: { search_id?: number } }) => event.payload?.search_id === id;

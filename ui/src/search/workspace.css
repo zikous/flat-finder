@@ -63,28 +63,6 @@
     width: 150px; /* the same in every state, so the buttons beside it never shift */
     margin-left: 6px;
 }
-/* While a hunt runs the button is its progress bar: a tint fills it as homes are checked. */
-.hunt-progress {
-    position: relative;
-    overflow: hidden;
-    isolation: isolate;
-}
-.hunt-progress::before {
-    content: "";
-    position: absolute;
-    inset: 0 auto 0 0;
-    z-index: -1;
-    width: calc(var(--share, 0) * 100%);
-    background: var(--red-tint);
-    transition: width 0.5s var(--ease);
-}
-.hunt-progress.sweeping::before {
-    width: 40%;
-    animation: sweep 1.6s ease-in-out infinite;
-}
-.btn.primary.hunt-progress::before {
-    background: rgb(255 255 255 / 0.25);
-}
 @keyframes sweep {
     from {
         transform: translateX(-100%);
@@ -121,4 +99,49 @@
     flex-direction: column;
     gap: 12px;
     min-height: 0;
+}
+
+/* What the search is doing: a box of fixed size beside its buttons, so nothing around it moves. */
+.hunt-box {
+    position: relative;
+    display: grid;
+    align-content: center;
+    width: 300px;
+    height: 40px;
+    padding: 0 10px 2px;
+    overflow: hidden;
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+}
+.hunt-line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    overflow: hidden;
+    line-height: 1.25;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.hunt-bar-fill {
+    position: absolute;
+    inset: auto 0 0;
+    height: 2px;
+    background: var(--line);
+}
+.hunt-bar-fill span {
+    position: absolute;
+    inset: 0 auto 0 0;
+    background: var(--accent);
+    transition: width 0.5s var(--ease);
+}
+.hunt-bar-fill.sweeping span {
+    width: 40%;
+    animation: sweep 1.6s ease-in-out infinite;
+}
+@media (max-width: 1100px) {
+    .hunt-box {
+        display: none;
+    }
 }

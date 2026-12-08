@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from places.geometry import Point
 from places.travel import Mode
 
+DEFAULT_NEAR_KM = 3  # "near Victoria" with no limit given: within this distance of it
 HomeKind = Literal["flat", "house", "studio"]
 WishKind = Literal["must", "nice", "avoid"]
 

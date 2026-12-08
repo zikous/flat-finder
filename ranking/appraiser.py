@@ -166,10 +166,9 @@ class Appraiser:
 
     def _out_of_reach(self, case: Case) -> bool:
         """True when `shortlist` other listings are already sure to score higher than this one ever could."""
-        lows = sorted((c.low for c in self._cases if c is not case and not c.rejected), reverse=True)
-        if len(lows) < self.shortlist:
-            return False
-        return case.high < lows[self.shortlist - 1]
+        lows = (c.low for c in self._cases if c is not case and not c.rejected)
+        best = heapq.nlargest(self.shortlist, lows)
+        return len(best) == self.shortlist and case.high < best[-1]
 
     def _push(self, case: Case) -> None:
         # Best possible score first; among equals, the one furthest along, so the best get finished early.

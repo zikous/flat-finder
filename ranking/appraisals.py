@@ -5,9 +5,9 @@ from __future__ import annotations
 import json
 from typing import Literal
 
+from db import Database, now
 from homes.listings import Listing
 from ranking.verdict import Appraisal
-from storage.database import Database, now
 
 # How much a limit can be raised in one click, per kind of limit: its unit, then the steps on offer.
 RAISE_STEPS = {"budget": ("£", (50, 100, 200)), "commute": ("min", (5, 10, 15)), "near": ("km", (0.5, 1, 2))}
@@ -27,6 +27,13 @@ COPY_SHOWN_ELSEWHERE = f"""NOT EXISTS (
     LEFT JOIN feedback g ON g.search_id=o.search_id AND g.listing_key=o.listing_key
     WHERE m.listing_key=a.listing_key
       AND (g.state='dismissed' OR (o.removed_at IS NULL AND {_rank("o")} <= {VERDICT_RANK})))"""
+
+
+# A listing as it stands in one search: its appraisal, the listing itself and the renter's feedback.
+RESULT_ROWS = """SELECT a.listing_key, a.verdict, a.score, a.data AS appraisal, a.first_seen, a.removed_at,
+                        l.data AS listing, COALESCE(f.state, 'none') AS state, COALESCE(f.note, '') AS note
+                 FROM appraisals a JOIN listings l ON l.key=a.listing_key
+                 LEFT JOIN feedback f ON f.search_id=a.search_id AND f.listing_key=a.listing_key"""
 
 
 class Appraisals:
@@ -130,9 +137,7 @@ class Appraisals:
         sort: Sort = "score",
         saved_only: bool = False,
         include_dismissed: bool = False,
-        include_removed: bool = False,
         limit: int = 100,
-        offset: int = 0,
     ) -> list[dict]:
         where = ["a.search_id=?", f"a.verdict IN ({','.join('?' * len(verdicts))})", COPY_SHOWN_ELSEWHERE]
         params: list = [search_id, *verdicts]
@@ -140,32 +145,17 @@ class Appraisals:
             where.append("f.state='saved'")
         elif not include_dismissed:
             where.append("COALESCE(f.state, 'none') != 'dismissed'")
-        if not include_removed:
-            where.append("a.removed_at IS NULL")
+        where.append("a.removed_at IS NULL")
         order = {
             "score": f"{VERDICT_RANK}, a.score DESC",
             "price": "json_extract(l.data, '$.rent_pcm') ASC",
             "newest": "a.first_seen DESC",
         }[sort]
-        rows = self.db.all(
-            f"""SELECT a.listing_key, a.verdict, a.score, a.data AS appraisal, a.first_seen, a.removed_at,
-                       l.data AS listing, COALESCE(f.state, 'none') AS state, COALESCE(f.note, '') AS note
-                FROM appraisals a JOIN listings l ON l.key=a.listing_key
-                LEFT JOIN feedback f ON f.search_id=a.search_id AND f.listing_key=a.listing_key
-                WHERE {" AND ".join(where)} ORDER BY {order} LIMIT ? OFFSET ?""",
-            (*params, limit, offset),
-        )
+        rows = self.db.all(f"{RESULT_ROWS} WHERE {' AND '.join(where)} ORDER BY {order} LIMIT ?", (*params, limit))
         return [_decoded(row) for row in rows]
 
     def one(self, search_id: int, key: str) -> dict | None:
-        row = self.db.one(
-            """SELECT a.listing_key, a.verdict, a.score, a.data AS appraisal, a.first_seen, a.removed_at,
-                      l.data AS listing, COALESCE(f.state, 'none') AS state, COALESCE(f.note, '') AS note
-               FROM appraisals a JOIN listings l ON l.key=a.listing_key
-               LEFT JOIN feedback f ON f.search_id=a.search_id AND f.listing_key=a.listing_key
-               WHERE a.search_id=? AND a.listing_key=?""",
-            (search_id, key),
-        )
+        row = self.db.one(f"{RESULT_ROWS} WHERE a.search_id=? AND a.listing_key=?", (search_id, key))
         return _decoded(row) if row else None
 
     def set_feedback(self, search_id: int, key: str, state: str | None, note: str | None) -> dict:
@@ -194,16 +184,6 @@ class Appraisals:
             verb = {"saved": "Liked", "dismissed": "Dismissed"}.get(row["state"], "Noted")
             notes.append(f"{verb} {title}" + (f": {row['note']}" if row["note"] else ""))
         return notes
-
-    def shortlist(self) -> list[dict]:
-        rows = self.db.all(
-            """SELECT a.search_id, s.name AS search_name, a.listing_key, a.verdict, a.score, a.data AS appraisal,
-                      a.first_seen, a.removed_at, l.data AS listing, f.state, f.note
-               FROM feedback f JOIN appraisals a ON a.search_id=f.search_id AND a.listing_key=f.listing_key
-               JOIN listings l ON l.key=f.listing_key JOIN searches s ON s.id=f.search_id
-               WHERE f.state='saved' ORDER BY f.updated_at DESC"""
-        )
-        return [_decoded(row) for row in rows]
 
 
 def _decoded(row: dict) -> dict:

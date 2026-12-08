@@ -32,7 +32,6 @@ class Appraisal(BaseModel):
     caveats: list[str] = []
     risks: list[str] = []
     photo_notes: list[PhotoNote] = []
-    condition: str = "unknown"
     complete: bool = True  # every criterion was checked
 
 
@@ -87,7 +86,6 @@ def appraise(
         caveats=caveats,
         risks=reading.risks if reading else [],
         photo_notes=reading.photo_notes if reading else [],
-        condition=reading.condition if reading else "unknown",
         complete=complete,
     )
 

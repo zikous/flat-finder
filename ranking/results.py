@@ -4,14 +4,38 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from fetching.client import Blocked, Broken, Gone
+from fetching import Blocked, Broken, Gone
 from homes.duplicates import Duplicates
-from homes.listings import Listing, Listings
+from homes.listings import Listing, Listings, Place
 from hunt.sources.portal import Portal
 from ranking.appraisals import Appraisals, Sort
-from ranking.cards import card
 from ranking.verdict import Appraisal
 from searches.saved import NotFound, Searches
+
+# --- Result cards ---
+
+
+def card(listing: Listing, appraisal: Appraisal, position: Place | None = None) -> dict:
+    """The small version of a result, used for live updates and lists."""
+    place = position or listing.place
+    point = place.point if place else None
+    return {
+        "key": listing.key,
+        "portal": listing.portal,
+        "url": listing.url,
+        "title": listing.title,
+        "address": listing.address,
+        "rent_pcm": listing.rent_pcm,
+        "bedrooms": listing.bedrooms,
+        "photos": [photo.url for photo in listing.photos if photo.kind == "photo"],
+        "point": point.model_dump() if point else None,
+        "verdict": appraisal.verdict,
+        "score": appraisal.score,
+        "headline": appraisal.headline,
+        "complete": appraisal.complete,
+        "travel": [j.reason for j in appraisal.judgements if j.group == "location" and j.outcome != "unknown"][:2],
+        "caveats": appraisal.caveats[:2],
+    }
 
 
 @dataclass
@@ -29,9 +53,7 @@ class Results:
         sort: Sort = "score",
         saved_only: bool = False,
         include_dismissed: bool = False,
-        include_removed: bool = False,
         limit: int = 100,
-        offset: int = 0,
     ) -> dict:
         """Appraised listings of a search, best first, with how many there are of each verdict."""
         self.searches.get(search_id)
@@ -41,9 +63,7 @@ class Results:
             sort,
             saved_only,
             include_dismissed,
-            include_removed,
             limit,
-            offset,
         )
         return {"counts": self.appraisals.counts(search_id), "items": self._cards(rows)}
 
@@ -102,11 +122,3 @@ class Results:
         if state not in (None, "none", "saved", "dismissed"):
             raise ValueError("state must be saved, dismissed or none")
         return self.appraisals.set_feedback(search_id, key, state, note)
-
-    def shortlist(self) -> list[dict]:
-        """Every saved listing across all searches."""
-        rows = self.appraisals.shortlist()
-        return [
-            {**card, "search_id": row["search_id"], "search_name": row["search_name"]}
-            for row, card in zip(rows, self._cards(rows))
-        ]

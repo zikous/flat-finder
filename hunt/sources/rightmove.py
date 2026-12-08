@@ -11,7 +11,7 @@ import re
 from collections.abc import AsyncIterator
 from typing import Any
 
-from fetching.client import Broken
+from fetching import Broken
 from homes.listings import MIN_SQFT, Listing, Photo, Place
 from hunt.sources.portal import (
     PAGES_PER_AREA,
@@ -58,9 +58,8 @@ class Rightmove(Portal):
             ):
                 if value is not None:
                     params[name] = value
-            query = "&".join(f"{key}={str(value).replace('^', '%5E')}" for key, value in params.items())
-            results = next_data(await self.page(f"{BASE}/property-to-rent/find.html?{query}"), "Rightmove")
-            results = results["searchResults"]
+            page = await self.page(f"{BASE}/property-to-rent/find.html", params=params)
+            results = next_data(page, "Rightmove")["searchResults"]
             found = [listing for raw in results.get("properties", []) if (listing := self._parse(raw))]
             pages = len(results.get("pagination", {}).get("options", [])) or 1
             last = not found or number + 1 >= pages

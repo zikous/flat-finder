@@ -2,8 +2,8 @@
     // The search's actions, in the same place on both screens: find homes (or stop), the hunt's details, watching.
     import { Popover } from "bits-ui";
     import { api, errorMessage } from "../connection/api";
+    import { FACTS } from "../presentation";
     import type { Job, Search, Watch } from "../connection/types";
-    import { FACTS, STAGES } from "../presentation";
 
     let {
         search,
@@ -27,22 +27,36 @@
 
     let running = $derived(job?.status === "running" || job?.status === "queued");
     let progress = $derived(job?.progress ?? {});
-    let portals = $derived(Object.entries(progress.portals ?? {}));
-    let starting = $state(false);
-    // The button is the progress bar: it fills as the last homes are checked.
     let seen = $derived(progress.checked?.seen ?? 0);
     let done = $derived((progress.checked?.finished ?? 0) + (progress.checked?.rejected ?? 0));
-    // While the sites are still being searched the total isn't known, so it sweeps instead of filling.
     let share = $derived(progress.stage === "checking" && seen ? done / seen : null);
-    let status = $derived(
-        [
-            STAGES[progress.stage ?? "areas"],
-            seen ? `${seen} found, ${done} checked` : "",
-            progress.current ? `${FACTS[progress.current.fact]} ${progress.current.title}` : "",
-        ]
-            .filter(Boolean)
-            .join("\n"),
+    let problem = $derived(
+        Object.values(progress.portals ?? {}).some((p) => p.status === "blocked" || p.status === "problem"),
     );
+    let label = $derived(
+        running
+            ? [progress.stage === "checking" ? "Checking homes" : "Searching sites", seen ? `${done}/${seen}` : ""]
+                  .filter(Boolean)
+                  .join(" · ")
+            : job?.status === "done"
+              ? `${job.result?.seen ?? 0} homes looked at`
+              : job?.status === "failed"
+                ? "Last search failed"
+                : "Last search stopped",
+    );
+    let eta = $derived(
+        running && progress.eta_seconds ? `about ${Math.max(1, Math.round(progress.eta_seconds / 60))} min left` : "",
+    );
+    // The second line: what it is doing right now, or how each site did.
+    let detail = $derived.by(() => {
+        if (progress.assistant_problem) return `The assistant is unavailable: ${progress.assistant_problem}`;
+        if (running && progress.current) return `${FACTS[progress.current.fact]} ${progress.current.title}`;
+        const sites = Object.values(progress.portals ?? {}).map(
+            (p) => `${p.label} ${p.status === "blocked" ? "blocked" : p.status === "problem" ? "problem" : p.found}`,
+        );
+        return (job?.status === "failed" ? job.error : sites.join(" · ")) ?? "";
+    });
+    let starting = $state(false);
     let stopping = $state(false);
 
     const INTERVALS = [
@@ -81,9 +95,6 @@
             savingWatch = false;
         }
     }
-
-    const when = (iso: string | null) =>
-        iso ? new Date(iso).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : "";
 </script>
 
 <div class="hunt-bar">
@@ -110,93 +121,31 @@
         </Popover.Portal>
     </Popover.Root>
 
-    {#if job}
-        <Popover.Root>
-            <Popover.Trigger class="btn ghost" aria-label="Last search details">
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M12 11v6M12 7.5v.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z" />
-                </svg>
-                Details
-            </Popover.Trigger>
-            <Popover.Portal>
-                <Popover.Content class="popover hunt-details" align="end" sideOffset={8}>
-                    <h3>{running ? STAGES[progress.stage ?? "areas"] : "Last search"}</h3>
-                    {#if !running}
-                        <p class="small muted">
-                            {#if job.status === "done"}
-                                {when(job.finished_at)} · {job.result?.seen ?? 0} homes looked at
-                            {:else if job.status === "failed"}
-                                It failed: {job.error}
-                            {:else if job.status === "cancelled"}
-                                Stopped {when(job.finished_at)}
-                            {/if}
-                        </p>
-                    {/if}
-                    {#if portals.length}
-                        <ul class="portal-list small">
-                            {#each portals as [name, portal] (name)}
-                                <li title={portal.message}>
-                                    <span
-                                        class="dot {portal.status === 'done' || portal.status === 'scanning'
-                                            ? 'good'
-                                            : 'bad'}"
-                                    ></span>
-                                    {portal.label}
-                                    <span class="muted">
-                                        {portal.found} found{portal.status === "blocked"
-                                            ? " · blocked"
-                                            : ""}{portal.status === "problem" ? " · problem" : ""}
-                                    </span>
-                                </li>
-                            {/each}
-                        </ul>
-                    {/if}
-                    {#if seen}
-                        <p class="small muted">{seen} homes found · {done} checked</p>
-                    {/if}
-                    {#if progress.copies}
-                        <p class="small muted">
-                            {progress.copies} repeat listing{progress.copies === 1 ? "" : "s"} skipped (same home as one already
-                            checked)
-                        </p>
-                    {/if}
-                    {#if progress.facts}
-                        <p class="small muted">
-                            {progress.facts.placed} placed · {progress.facts.trips} journeys · {progress.facts.opened} pages
-                            read · {progress.facts.read} checked by the assistant
-                        </p>
-                    {/if}
-                    {#if running && progress.current}
-                        <p class="small muted">{FACTS[progress.current.fact]} {progress.current.title}</p>
-                    {/if}
-                    {#if progress.assistant_problem}
-                        <p class="small bad-text">The assistant is unavailable: {progress.assistant_problem}</p>
-                    {/if}
-                </Popover.Content>
-            </Popover.Portal>
-        </Popover.Root>
+    <!-- Always the same size and place, so nothing around it moves: what the search is doing, in two lines. -->
+    {#if job && !reading}
+        <div class="hunt-box" class:running aria-live="polite">
+            <p class="hunt-line">
+                {#if running}<span class="spinner small"></span>{:else if problem || job.status === "failed"}<span
+                        class="dot bad"
+                    ></span>{/if}
+                <strong>{label}</strong>
+                {#if eta}<span class="muted">· {eta}</span>{/if}
+            </p>
+            <p class="hunt-line small muted">{detail}</p>
+            {#if running}
+                <span class="hunt-bar-fill" class:sweeping={share === null}>
+                    <span style:width={share === null ? undefined : `${share * 100}%`}></span>
+                </span>
+            {/if}
+        </div>
     {/if}
 
     {#if running}
-        <button
-            class="btn stop hunt-progress"
-            class:sweeping={share === null}
-            style:--share={share ?? 0}
-            onclick={stop}
-            disabled={stopping}
-            title={status}
-            aria-label={`Stop. ${status}`}
-        >
-            {#if stopping}
-                <span class="spinner"></span> Stopping
-            {:else}
-                <span class="stop-square"></span> Stop
-            {/if}
+        <button class="btn stop" onclick={stop} disabled={stopping}>
+            {#if stopping}<span class="spinner"></span> Stopping{:else}<span class="stop-square"></span> Stop search{/if}
         </button>
     {:else if reading}
-        <button class="btn primary hunt-progress sweeping" disabled>
-            <span class="spinner light"></span> Reading
-        </button>
+        <button class="btn primary" disabled><span class="spinner light"></span> Reading…</button>
     {:else}
         <button class="btn primary" onclick={find} disabled={!ready || starting}>
             {#if starting}<span class="spinner light"></span>{/if}

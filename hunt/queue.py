@@ -16,14 +16,14 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from live.events import EventBus
-from storage.database import Database, now
+from db import Database, now
+from events import EventBus
 
 log = logging.getLogger(__name__)
 
 Status = Literal["queued", "running", "done", "failed", "cancelled", "interrupted"]
-Trigger = Literal["user", "watch", "background"]
-PRIORITY = {"user": 20, "watch": 10, "background": 0}
+Trigger = Literal["user", "watch"]
+PRIORITY = {"user": 20, "watch": 10}
 AT_ONCE = {"hunt": 2}  # other kinds: 4 at once
 FINISHED = ("done", "failed", "cancelled", "interrupted")
 
@@ -53,6 +53,7 @@ class Jobs:
         self.events = events
         self._handlers: dict[str, Handler] = {}
         self._running: dict[int, asyncio.Task] = {}
+        self._kinds: dict[int, str] = {}  # kind of each running job
         self._completion: dict[int, asyncio.Event] = {}
         self._wake = asyncio.Event()
         self._loop: asyncio.Task | None = None
@@ -145,14 +146,13 @@ class Jobs:
             self._wake.clear()
             for job in self._next_jobs():
                 self._running[job.id] = asyncio.create_task(self._run(job))
+                self._kinds[job.id] = job.kind
             await self._wake.wait()
 
     def _next_jobs(self) -> list[Job]:
         running_kinds: dict[str, int] = {}
-        for job_id in self._running:
-            job = self.get(job_id)
-            if job:
-                running_kinds[job.kind] = running_kinds.get(job.kind, 0) + 1
+        for kind in self._kinds.values():
+            running_kinds[kind] = running_kinds.get(kind, 0) + 1
         rows = self.db.all("SELECT * FROM jobs WHERE status='queued' ORDER BY priority DESC, id")
         chosen = []
         for row in rows:
@@ -186,6 +186,7 @@ class Jobs:
             log.exception("Job %s (%s) failed", job.id, job.kind)
             self._set(job.id, status="failed", error=str(error) or type(error).__name__, finished_at=now())
         self._running.pop(job.id, None)
+        self._kinds.pop(job.id, None)
         self._finished(job.id)
         self._wake.set()
 

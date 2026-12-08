@@ -87,7 +87,7 @@ export type Job = {
     kind: string;
     payload: Record<string, any>;
     status: "queued" | "running" | "done" | "failed" | "cancelled" | "interrupted";
-    trigger: "user" | "watch" | "background";
+    trigger: "user" | "watch";
     progress: HuntProgress;
     result: Record<string, any> | null;
     error: string | null;
@@ -99,8 +99,6 @@ export type Job = {
 export type Watch = {
     search_id: number;
     interval_minutes: number;
-    active_start: string | null;
-    active_end: string | null;
     last_run: string | null;
     next_run: string | null;
 };
@@ -184,7 +182,6 @@ export type Appraisal = {
     caveats: string[];
     risks: string[];
     photo_notes: { photo: number; note: string }[];
-    condition: string;
     complete: boolean;
 };
 

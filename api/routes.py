@@ -48,8 +48,6 @@ class Feedback(BaseModel):
 
 class WatchSettings(BaseModel):
     interval_minutes: int = Field(default=60, ge=15, le=1440)
-    active_start: str | None = Field(default=None, pattern=r"^\d{2}:\d{2}$")
-    active_end: str | None = Field(default=None, pattern=r"^\d{2}:\d{2}$")
 
 
 class AssistantChoice(BaseModel):
@@ -139,9 +137,7 @@ async def get_results(
     sort: Literal["score", "price", "newest"] = "score",
     saved_only: bool = False,
     include_dismissed: bool = False,
-    include_removed: bool = False,
     limit: int = Query(default=60, ge=1, le=500),
-    offset: int = Query(default=0, ge=0),
 ):
     """Appraised listings, best first: matches and maybes unless `verdict` says otherwise."""
     return app.results.list(
@@ -150,9 +146,7 @@ async def get_results(
         sort,
         saved_only,
         include_dismissed,
-        include_removed,
         limit,
-        offset,
     )
 
 
@@ -180,16 +174,10 @@ async def give_feedback(app: App, search_id: int, key: str, body: Feedback):
     return app.results.give_feedback(search_id, key, body.state, body.note)
 
 
-@router.get("/shortlist")
-async def get_shortlist(app: App):
-    """Every saved listing across all searches."""
-    return app.results.shortlist()
-
-
 @router.put("/searches/{search_id}/watch")
 async def watch_search(app: App, search_id: int, body: WatchSettings):
     """Hunt this search again on a schedule and raise alerts for new matches and price drops."""
-    return app.watches.watch(search_id, body.interval_minutes, body.active_start, body.active_end)
+    return app.watches.watch(search_id, body.interval_minutes)
 
 
 @router.delete("/searches/{search_id}/watch")

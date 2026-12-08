@@ -5,31 +5,27 @@ from __future__ import annotations
 from pathlib import Path
 
 from assistants.service import Assistant
-from fetching.client import SmartClient
+from db import Database
+from events import EventBus
+from fetching import SmartClient
 from homes.duplicates import Duplicates
 from homes.gallery import Gallery
 from homes.listings import Listings
-from hunt.alerts import Alerts
-from hunt.jobs import HuntJobs
 from hunt.queue import Jobs
-from hunt.run import Hunter
+from hunt.run import Hunter, HuntJobs
 from hunt.sources.onthemarket import OnTheMarket
 from hunt.sources.portal import Portal
 from hunt.sources.rightmove import Rightmove
 from hunt.sources.spareroom import SpareRoom
-from hunt.watches import Watcher
-from live.events import EventBus
+from hunt.watches import Alerts, Watcher
 from places.geo import Geo
 from places.travel import Travel
-from places.wishlist import WishlistLocations
 from ranking.appraisals import Appraisals
 from ranking.reading import Reader
 from ranking.results import Results
 from searches.brief import Interview
-from searches.editor import SearchEditor
-from searches.overview import SearchOverview
+from searches.editor import SearchEditor, SearchOverview, WishlistLocations
 from searches.saved import Searches
-from storage.database import Database
 
 
 class Application:

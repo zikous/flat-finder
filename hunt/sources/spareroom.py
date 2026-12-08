@@ -8,7 +8,7 @@ from collections.abc import AsyncIterator
 
 from bs4 import BeautifulSoup
 
-from fetching.client import Blocked
+from fetching import Blocked
 from homes.listings import Listing, Photo, Place
 from hunt.sources.portal import (
     PAGES_PER_AREA,
@@ -41,9 +41,11 @@ class SpareRoom(Portal):
     async def scan(self, filters: ScanFilters, outcode: str) -> AsyncIterator[Page]:
         offset = 0
         seen: set[str] = set()
+        wanted = {"max_rent": filters.max_rent, "min_rent": filters.min_rent, "per": "pcm"}
+        wanted = {name: value for name, value in wanted.items() if value is not None}
         for _ in range(PAGES_PER_AREA):
-            url = f"{BASE}/flatshare/{outcode.lower()}" + (f"?offset={offset}" if offset else "")
-            text = await self.page(url)
+            params = wanted | ({"offset": offset} if offset else {})
+            text = await self.page(f"{BASE}/flatshare/{outcode.lower()}", params=params)
             cards = BeautifulSoup(text, "html.parser").select("li.listing-result")
             if not cards and CAPTCHA in text:
                 # It sends us to its search form, behind a captcha, instead of the results: say so, never "0 found".

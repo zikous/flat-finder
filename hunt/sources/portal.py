@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel
 
-from fetching.client import Broken, Limit, SmartClient
+from fetching import Broken, Limit, SmartClient
 from homes.listings import Furnishing, Listing
 
 PAGES_PER_AREA = int(os.environ.get("FLAT_FINDER_PAGES_PER_AREA", "2"))
@@ -61,10 +61,10 @@ class Portal:
         listing.detailed = True
         return listing
 
-    async def page(self, url: str, detail: bool = False) -> str:
+    async def page(self, url: str, detail: bool = False, params: dict | None = None) -> str:
         cache_for = DETAIL_PAGE_CACHE_SECONDS if detail else SEARCH_PAGE_CACHE_SECONDS
         limit = Limit(f"portal:{urlsplit(url).netloc}", 1, 1.5, 2)  # one request every 1.5 s, two at a time, per site
-        return (await self.http.get(url, cache_for=cache_for, limit=limit)).text
+        return (await self.http.get(url, cache_for=cache_for, limit=limit, params=params)).text
 
 
 def next_data(html: str, portal: str) -> dict:

@@ -134,8 +134,15 @@
             {#if cards.length === 0}
                 {#if hunting}
                     <p class="empty">Homes show up here as soon as they have been checked.</p>
+                {:else if savedOnly}
+                    <p class="empty">Nothing saved among these yet.</p>
+                {:else if counts.reject > 0 && !counts.match && !counts.maybe}
+                    <div class="empty">
+                        <p>No matches. {counts.reject} homes were refused.</p>
+                        <button class="btn" onclick={() => (verdicts = ["reject"])}>See why they were refused</button>
+                    </div>
                 {:else}
-                    <p class="empty">{savedOnly ? "Nothing saved among these yet." : "Nothing here yet."}</p>
+                    <p class="empty">Nothing here yet.</p>
                 {/if}
             {/if}
             {#each cards as card (card.key)}

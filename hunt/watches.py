@@ -11,10 +11,10 @@ from datetime import datetime, timedelta, timezone
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.interval import IntervalTrigger
 
-from hunt.alerts import Alerts
+from db import Database, now
+from events import EventBus
 from hunt.queue import Job, Jobs
 from searches.saved import Searches
-from storage.database import Database, now
 
 MIN_INTERVAL_MINUTES = 15
 
@@ -45,15 +45,14 @@ class Watcher:
             watch["next_run"] = planned.next_run_time.isoformat() if planned and planned.next_run_time else None
         return watch
 
-    def watch(self, search_id: int, interval_minutes: int, active_start: str | None, active_end: str | None) -> dict:
+    def watch(self, search_id: int, interval_minutes: int) -> dict:
         if not self.searches.get(search_id).ready:
             raise ValueError("Answer the open questions first: this search can't be watched yet")
         interval = max(MIN_INTERVAL_MINUTES, interval_minutes)
         self.db.execute(
-            """INSERT INTO watches(search_id, interval_minutes, active_start, active_end) VALUES(?, ?, ?, ?)
-               ON CONFLICT(search_id) DO UPDATE SET interval_minutes=excluded.interval_minutes,
-               active_start=excluded.active_start, active_end=excluded.active_end""",
-            (search_id, interval, active_start, active_end),
+            """INSERT INTO watches(search_id, interval_minutes) VALUES(?, ?)
+               ON CONFLICT(search_id) DO UPDATE SET interval_minutes=excluded.interval_minutes""",
+            (search_id, interval),
         )
         self.db.commit()
         watch = self.get(search_id)
@@ -82,10 +81,8 @@ class Watcher:
         return first_run
 
     async def _due(self, search_id: int) -> None:
-        watch = self.db.one("SELECT * FROM watches WHERE search_id=?", (search_id,))
-        if not watch or not _within_hours(watch["active_start"], watch["active_end"]):
-            return
-        self.jobs.enqueue("hunt", {"search_id": search_id}, dedupe_key=f"hunt:{search_id}", trigger="watch")
+        if self.db.one("SELECT 1 FROM watches WHERE search_id=?", (search_id,)):
+            self.jobs.enqueue("hunt", {"search_id": search_id}, dedupe_key=f"hunt:{search_id}", trigger="watch")
 
     async def after_job(self, job: Job) -> None:
         if job.kind != "hunt" or job.status != "done" or not job.result:
@@ -105,8 +102,40 @@ class Watcher:
             self.alerts.add(search_id, "price_drop", f"Price drop £{old:,} → £{new:,}: {self.listing_title(key)}", key)
 
 
-def _within_hours(start: str | None, end: str | None) -> bool:
-    if not start or not end:
-        return True
-    current = datetime.now().strftime("%H:%M")
-    return start <= current <= end if start <= end else current >= start or current <= end
+# --- Alerts ---
+
+
+class Alerts:
+    def __init__(self, db: Database, events: EventBus):
+        self.db = db
+        self.events = events
+
+    def add(self, search_id: int, kind: str, message: str, listing_key: str | None = None) -> None:
+        cursor = self.db.execute(
+            "INSERT INTO alerts(search_id, listing_key, kind, message, created_at) VALUES(?, ?, ?, ?, ?)",
+            (search_id, listing_key, kind, message, now()),
+        )
+        self.db.commit()
+        alert = self.db.one("SELECT * FROM alerts WHERE id=?", (cursor.lastrowid,))
+        self.events.publish("alert.new", alert)
+
+    def recent(self, search_id: int | None = None, limit: int = 30) -> list[dict]:
+        if search_id is None:
+            return self.db.all("SELECT * FROM alerts ORDER BY id DESC LIMIT ?", (limit,))
+        return self.db.all("SELECT * FROM alerts WHERE search_id=? ORDER BY id DESC LIMIT ?", (search_id, limit))
+
+    def unseen(self) -> dict[int, int]:
+        rows = self.db.all("SELECT search_id, COUNT(*) AS n FROM alerts WHERE seen=0 GROUP BY search_id")
+        return {row["search_id"]: row["n"] for row in rows}
+
+    def mark_seen(self, search_id: int | None = None) -> None:
+        if search_id is None:
+            self.db.execute("UPDATE alerts SET seen=1 WHERE seen=0")
+        else:
+            self.db.execute("UPDATE alerts SET seen=1 WHERE seen=0 AND search_id=?", (search_id,))
+        self.db.commit()
+        self.events.publish("alert.seen", {"search_id": search_id})
+
+    def list_alerts(self, search_id: int | None = None) -> dict:
+        """Recent alerts (new matches, price drops), and how many are unseen per search."""
+        return {"items": self.recent(search_id), "unseen": self.unseen()}

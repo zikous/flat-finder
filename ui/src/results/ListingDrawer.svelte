@@ -79,6 +79,9 @@
         ].filter((group) => group.items.length);
     });
 
+    // Without wishes there is nothing for the assistant to look for, so the photos and text are never analysed.
+    let hasWishes = $derived((detail?.appraisal.judgements ?? []).some((judgement) => judgement.group === "wishes"));
+
     const ICON = { pass: "✓", stretch: "≈", fail: "✕", unknown: "?" };
 
     // Portals send features with stray HTML entities and repeats ("Fulham &amp; Kings Road" next to "Fulham & ...").
@@ -109,8 +112,11 @@
     async function checkNow() {
         checking = true;
         try {
-            await api.checkNow(searchId, listingKey);
-            toast("Checking this home fully now. It updates by itself when done.");
+            let job = await api.checkNow(searchId, listingKey);
+            while (active && (job.status === "queued" || job.status === "running")) job = await api.job(job.id, 30);
+            if (!active) return;
+            if (job.status === "failed") toast(job.error ?? "The check failed", "bad");
+            await load();
         } catch (error) {
             toast(errorMessage(error), "bad");
         } finally {
@@ -164,8 +170,10 @@
                                 loading="lazy"
                                 onerror={() => (broken = new Set([...broken, photo.url]))}
                             />
-                            {#if notes.get(photo.number) || photo.kind === "floorplan"}
-                                <figcaption>{notes.get(photo.number) ?? "Floorplan"}</figcaption>
+                            {#if notes.get(photo.number) || photo.kind === "floorplan" || checking}
+                                <figcaption>
+                                    {notes.get(photo.number) ?? (checking ? "Reading this photo…" : "Floorplan")}
+                                </figcaption>
                             {/if}
                         </figure>
                     {/each}
@@ -237,6 +245,12 @@
                     <button class="btn" onclick={checkNow} disabled={checking}>
                         {#if checking}<span class="spinner"></span>{/if} Check this one fully now
                     </button>
+                {/if}
+                {#if !hasWishes}
+                    <p class="wishes-hint small">
+                        No wishes were added to this search, so the photos and description were not analysed. Add things
+                        like “balcony” or “not ground floor” in the criteria to get an analysis.
+                    </p>
                 {/if}
                 {#each groups as group}
                     <h4>{group.title}</h4>

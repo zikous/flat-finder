@@ -4,9 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from assistants.service import Assistant
 from homes.gallery import Gallery
@@ -34,8 +33,6 @@ INSTRUCTION = "\n".join(
         "Also give:",
         "- photo_notes: one short sentence for EVERY photo, by its number: what it shows (which room, light,",
         "  condition, view, finish) and anything in it that matters to these wishes.",
-        "- condition: new / modern / dated / poor / unknown, from the photos, with the photo that shows it best.",
-        "- size_sqft: total floor area if a floorplan or the text states it, else null.",
         "- risks: concrete concerns (fees, short let, ground floor, damp or dated rooms, vague address,",
         "  student-only, bills unclear...). Keep each short.",
     ]
@@ -50,9 +47,6 @@ class PhotoNote(BaseModel):
 class Reading(BaseModel):
     checks: list[WishCheck] = []
     photo_notes: list[PhotoNote] = []
-    condition: Literal["new", "modern", "dated", "poor", "unknown"] = "unknown"
-    condition_photo: int | None = None
-    size_sqft: int | None = Field(default=None, description="Total floor area, only if stated")
     risks: list[str] = []
 
     def check(self, wish_id: str) -> WishCheck | None:

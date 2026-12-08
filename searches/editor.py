@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from hunt.alerts import Alerts
-from hunt.watches import Watcher
-from places.wishlist import WishlistLocations
-from searches.answers import apply_answer, describe_changes, keep_known_places, open_questions
-from searches.brief import Interview
-from searches.overview import SearchOverview
-from searches.saved import Searches
-from searches.wishlist import Wishlist
+from hunt.queue import Jobs
+from hunt.watches import Alerts, Watcher
+from places.geo import Geo
+from places.travel import Travel, circle
+from ranking.appraisals import Appraisals
+from searches.brief import Interview, apply_answer, describe_changes, keep_known_places, open_questions
+from searches.saved import NotFound, Search, Searches
+from searches.wishlist import DEFAULT_NEAR_KM, Wishlist
 
 
 @dataclass
@@ -104,3 +104,77 @@ class SearchEditor:
         place = wishlist.destinations[0].label if wishlist.destinations else wishlist.zones[0].label
         budget = f" · up to £{wishlist.budget.max:,}" if wishlist.budget.max else ""
         return f"{place}{budget}"
+
+
+# --- Presenting a search ---
+
+
+@dataclass
+class SearchOverview:
+    jobs: Jobs
+    watcher: Watcher
+    appraisals: Appraisals
+
+    def present(self, search: Search, unseen: dict[int, int]) -> dict:
+        latest = self.jobs.latest(f"hunt:{search.id}")
+        return {
+            **search.model_dump(),
+            # What is still missing, worked out fresh: the form marks these fields.
+            "questions": [q.model_dump() for q in open_questions(search.draft, search.questions)],
+            "ready": search.ready,
+            "counts": self.appraisals.counts(search.id),
+            "watch": self.watcher.get(search.id),
+            "unseen_alerts": unseen.get(search.id, 0),
+            "hunt": latest.model_dump() if latest else None,
+        }
+
+
+# --- Finding the places on the map ---
+
+
+@dataclass
+class WishlistLocations:
+    geo: Geo
+    travel: Travel
+
+    async def resolve(self, wishlist: Wishlist) -> Wishlist:
+        """Look up every destination and named area that is not on the map yet."""
+        for destination in wishlist.destinations:
+            if destination.point is None:
+                found = await self.geo.locate(destination.query)
+                destination.point = found.point if found else None
+            if not (destination.max_km or destination.max_minutes):
+                destination.max_km = DEFAULT_NEAR_KM  # "near X" always means some distance, so the map can show it
+            # The real area reachable in time (worked out again only when the place or its limit changes).
+            key = destination.reach_key()
+            if key is None or destination.point is None:
+                destination.reach = destination.reach_basis = None
+            elif key != destination.reach_basis:
+                stretch = 1 + destination.tolerance_pct / 100
+                if destination.max_minutes:
+                    minutes = destination.max_minutes * stretch
+                    destination.reach = await self.travel.reach(destination.point, minutes, destination.mode)
+                else:
+                    destination.reach = circle(destination.point, (destination.max_km or 0) * stretch)
+                destination.reach_basis = key if destination.reach else None
+        for zone in wishlist.zones:
+            if zone.geometry is None and zone.radius_km and zone.point:
+                zone.geometry = circle(zone.point, zone.radius_km)
+            elif zone.geometry is None:
+                zone.geometry = await self.geo.area(zone.label)
+                found = await self.geo.locate(zone.label)
+                zone.point = zone.point or (found.point if found else None)
+        return wishlist
+
+    async def find_area(self, query: str) -> dict:
+        """The real shape of a named area (a neighbourhood, a borough, a town), to search in or to avoid."""
+        geometry = await self.geo.area(query)
+        if geometry is None:
+            raise NotFound(f"Couldn't find the area “{query}”")
+        found = await self.geo.locate(query)
+        point = found.point.model_dump() if found else None
+        return {"label": query.split(",")[0].strip(), "geometry": geometry, "point": point}
+
+    async def suggest_place(self, query: str) -> list[dict]:
+        """Places matching what the renter is typing, for the place picker."""
+        return [suggestion.model_dump() for suggestion in await self.geo.suggest(query)]

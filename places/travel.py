@@ -17,7 +17,7 @@ from shapely.geometry import MultiPolygon, mapping
 from shapely.geometry import Point as Spot
 from shapely.ops import transform, unary_union
 
-from fetching.client import Blocked, Broken, Gone, Limit, SmartClient
+from fetching import Blocked, Broken, Gone, Limit, SmartClient
 from places.geometry import Point
 
 TRANSIT_LIMIT = Limit("transit", 2, 1, 2)  # a free community service: keep it gentle
@@ -94,7 +94,7 @@ class Travel:
         if mode != "transit":
             speed, overhead = ESTIMATE[mode]
             km = max(0.5, (minutes - overhead) / 60 * speed / STREET_DETOUR)
-            return _to_geojson([Spot(0, 0).buffer(km, 48)], destination)
+            return circle(destination, km)
 
         params = {
             "one": f"{destination.lat},{destination.lon}",
