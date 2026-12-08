@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import time
 from typing import Literal
 
 from pydantic import BaseModel
@@ -33,6 +34,7 @@ FULL_POSTCODE = re.compile(r"\b([A-Z]{1,2}\d[A-Z\d]?)\s*(\d[A-Z]{2})\b", re.I)
 OUTCODE = re.compile(r"^\s*([A-Z]{1,2}\d[A-Z\d]?)\s*$", re.I)
 AREA_KINDS = {"district", "city", "locality", "county", "state", "suburb", "neighbourhood", "quarter", "borough"}
 BATCH_WAIT_SECONDS = 0.15
+PHOTON_PAUSE_SECONDS = 120
 
 
 class Located(BaseModel):
@@ -146,7 +148,7 @@ class Postcodes:
 
 class Nominatim:
     URL = "https://nominatim.openstreetmap.org/search"
-    LIMIT = Limit("nominatim", 1, 1.1, 1)  # its usage policy: at most one request a second
+    LIMIT = Limit("nominatim", 1, 1.1, 1, timeout=10, attempts=2)  # its usage policy: at most one request a second
 
     def __init__(self, http: SmartClient, cache: Cache):
         self.http = http
@@ -199,7 +201,7 @@ class Wards:
         "https://services1.arcgis.com/ESMARspQHYMw9BZ9/arcgis/rest/services/"
         "Wards_December_2024_Boundaries_UK_BGC/FeatureServer/0/query"
     )
-    LIMIT = Limit("ons", 5, 1, 2)
+    LIMIT = Limit("ons", 5, 1, 2, timeout=10, attempts=2)
     NAMESAKE_DEGREES = 0.05  # about 5 km: wards further than this from the place are namesakes
 
     def __init__(self, http: SmartClient, cache: Cache):
@@ -247,12 +249,13 @@ class Geo:
     """Where a place is, which postcode districts cover an area, and what an area looks like."""
 
     PHOTON = "https://photon.komoot.io/api/"
-    PHOTON_LIMIT = Limit("photon", 2, 1, 2)
+    PHOTON_LIMIT = Limit("photon", 2, 1, 2, timeout=6, attempts=1)
 
     def __init__(self, http: SmartClient, db: Database):
         cache = Cache(db)
         self.http = http
         self.cache = cache
+        self._photon_down_until = 0.0
         self.postcodes = Postcodes(http)
         self.nominatim = Nominatim(http, cache)
         self.wards = Wards(http, cache)
@@ -271,13 +274,14 @@ class Geo:
 
     async def suggest(self, query: str, limit: int = 6) -> list[Suggestion]:
         """Places in the UK matching what the renter is typing."""
-        if len(query.strip()) < 2:
+        if len(query.strip()) < 2 or time.monotonic() < self._photon_down_until:
             return []
         params = {"q": query, "limit": limit, "lang": "en", "bbox": ",".join(map(str, UK_BBOX))}
         try:
             response = await self.http.get(self.PHOTON, params=params, cache_for=7 * 86400, limit=self.PHOTON_LIMIT)
             features = response.json().get("features") or []
         except UNREACHABLE:
+            self._photon_down_until = time.monotonic() + PHOTON_PAUSE_SECONDS  # it is down: don't wait on it again soon
             return []
         return [self._suggestion(feature) for feature in features]
 

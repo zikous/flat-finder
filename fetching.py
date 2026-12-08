@@ -41,6 +41,8 @@ class Limit:
     requests: float
     per: float
     at_once: int
+    timeout: float = 25  # seconds to wait for an answer
+    attempts: int = 3  # tries before giving up
 
 
 class Blocked(Exception):
@@ -103,9 +105,13 @@ class SmartClient:
             async with self._slot(limit):
                 try:
                     if cache_for is None:
-                        return await self._direct.get(url, params=params, headers=headers)
+                        return await self._direct.get(url, params=params, headers=headers, timeout=limit.timeout)
                     return await self._cached.get(
-                        url, params=params, headers=headers, extensions={"caching": {"ttl": cache_for}}
+                        url,
+                        params=params,
+                        headers=headers,
+                        timeout=limit.timeout,
+                        extensions={"caching": {"ttl": cache_for}},
                     )
                 except httpx.HTTPError as error:
                     raise Broken(f"Could not reach {host}: {error}") from error
@@ -114,7 +120,7 @@ class SmartClient:
             retry=retry_if_exception_type(Broken)
             | retry_if_result(lambda response: response.status_code in RETRY_STATUSES),
             wait=_wait_for_site,
-            stop=stop_after_attempt(3),
+            stop=stop_after_attempt(limit.attempts),
             retry_error_callback=_last_answer,
         )
         return _checked(await retrying(attempt), host)

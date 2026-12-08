@@ -1,6 +1,6 @@
 <script lang="ts">
     // The search's actions, in the same place on both screens: find homes (or stop), the hunt's details, watching.
-    import { Popover } from "bits-ui";
+    import { Popover, Progress } from "bits-ui";
     import { api, errorMessage } from "../connection/api";
     import { FACTS } from "../presentation";
     import type { Job, Search, Watch } from "../connection/types";
@@ -121,28 +121,22 @@
         </Popover.Portal>
     </Popover.Root>
 
-    <!-- Always the same size and place, so nothing around it moves: what the search is doing, in two lines. -->
-    {#if job && !reading}
-        <div class="hunt-box" class:running aria-live="polite">
-            <p class="hunt-line">
-                {#if running}<span class="spinner small"></span>{:else if problem || job.status === "failed"}<span
-                        class="dot bad"
-                    ></span>{/if}
-                <strong>{label}</strong>
-                {#if eta}<span class="muted">· {eta}</span>{/if}
-            </p>
-            <p class="hunt-line small muted">{detail}</p>
-            {#if running}
-                <span class="hunt-bar-fill" class:sweeping={share === null}>
-                    <span style:width={share === null ? undefined : `${share * 100}%`}></span>
-                </span>
-            {/if}
-        </div>
-    {/if}
-
+    <!-- One button: while running a thin progress line runs along its bottom edge; the tooltip says what it is reading. -->
     {#if running}
-        <button class="btn stop" onclick={stop} disabled={stopping}>
-            {#if stopping}<span class="spinner"></span> Stopping{:else}<span class="stop-square"></span> Stop search{/if}
+        <button
+            class="btn stop"
+            onclick={stop}
+            disabled={stopping}
+            title={[label, eta, detail].filter(Boolean).join(" · ")}
+        >
+            {#if stopping}
+                <span class="spinner"></span> Stopping
+            {:else}
+                <Progress.Root class="bar" value={share === null ? null : Math.round(share * 100)} max={100}>
+                    <span style:width={share === null ? undefined : `${share * 100}%`}></span>
+                </Progress.Root>
+                Stop search{share === null ? "" : ` · ${Math.round(share * 100)}%`}
+            {/if}
         </button>
     {:else if reading}
         <button class="btn primary" disabled><span class="spinner light"></span> Reading…</button>
@@ -150,6 +144,7 @@
         <button class="btn primary" onclick={find} disabled={!ready || starting}>
             {#if starting}<span class="spinner light"></span>{/if}
             {job ? "Search again" : "Find homes"}
+            {#if job && (problem || job.status === "failed")}<span class="dot bad" title={detail}></span>{/if}
         </button>
     {/if}
 </div>
